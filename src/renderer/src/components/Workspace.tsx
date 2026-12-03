@@ -31,6 +31,7 @@ import {
 } from '../store';
 import { getSession } from '../terminals';
 import { CommandsPanel } from './CommandsPanel';
+import { MicButton } from './Dictation';
 import { DiffView } from './DiffView';
 import { FilesPanel } from './FilesPanel';
 import { FileView } from './FileView';
@@ -435,6 +436,8 @@ function TabBar({ ws }: { ws: Workspace }) {
         <button onMouseDown={noFocus} class="pane-btn" title="Darunter ein Terminal (Strg+Umschalt+U)" onClick={() => splitTerminal(ws.projectId, 'bottom')}>
           <IconSplitDown size={14} />
         </button>
+        <span class="tabbar-sep" />
+        <MicButton />
       </div>
     </div>
   );

@@ -29,12 +29,14 @@ npm run typecheck  # nur die Typprüfung
   - `pty.ts`: Terminals über node-pty/ConPTY. Der PowerShell-Prompt meldet per OSC 7777 den letzten Befehl, ob er erfolgreich war, und den Ordner; beim Enter meldet die Shell die genaue Eingabezeile (`run`).
   - `session.ts`: Arbeitsstand in `%APPDATA%\prsm\prsm-session.json` und die Rückfrage vor dem Schließen (`guardClose`). Aufgeräumt wird erst in `will-quit`, nicht in `before-quit`: Bis dahin kann der Nutzer das Schließen noch abbrechen.
   - `files.ts`: Dateibaum, Lesen und Schreiben, Dateibeobachter, eingefügte Bilder
+  - `stt.ts` und `stt-worker.ts`: Spracheingabe mit Parakeet über `@fugood/whisper.node`. `stt.ts` lädt das Modell (feste Prüfsumme) und startet `stt-worker.ts` als eigenen `utilityProcess`: Vulkan, auf dem Mac Metal, sonst CPU; nach einem Vulkan-Absturz dauerhaft CPU. `PRSM_STT_VARIANT=default` erzwingt die CPU, `PRSM_STT_DIR` einen anderen Modellordner.
   - `git.ts`: Git-Aufrufe
 - `src/preload/index.ts`: die Brücke `window.prsm`
 - `src/shared/types.ts`: gemeinsame Typen, darunter `PrsmApi`
 - `src/renderer/src/`: Oberfläche mit Preact (nicht React)
   - `store.ts`: der zentrale Zustand und alle Aktionen. Komponenten lesen ihn mit `useStore()`. Wer den Zustand ändert, ruft danach `notify()` auf.
   - `terminals.ts`: xterm-Sitzungen, Einfügen, Erkennung laufender KI-Agenten (`isAgent`)
+  - `dictation.ts`: Spracheingabe im Fenster: rechte Strg-Taste (Mac: rechte ⌥) bzw. 🎤, Aufnahme über `recorder-worklet.js` mit 16 kHz, Einfügen ins fokussierte Eingabefeld oder ins aktive Terminal, nie mit Enter
   - `layout.ts`: Kacheln eines Tabs als Baum
   - `session.ts`: Arbeitsstand für den nächsten Start sichern und wiederherstellen. Neue Felder in `Workspace` oder `Tab`, die einen Neustart überleben sollen, gehören hier mit hinein.
   - `markdown.ts`: Markdown in Blöcke zerlegen und `@ai`-Kommentare einfügen, zählen und entfernen

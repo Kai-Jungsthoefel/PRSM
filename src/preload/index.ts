@@ -55,6 +55,13 @@ const api: PrsmApi = {
   clipboardImage: () => ipcRenderer.invoke('clipboard:image'),
   clipboardWrite: (text) => ipcRenderer.send('clipboard:write', text),
   pathForFile: (file) => webUtils.getPathForFile(file),
+  platform: process.platform,
+
+  sttStatus: () => ipcRenderer.invoke('stt:status'),
+  sttSetup: () => ipcRenderer.invoke('stt:setup'),
+  onSttProgress: (cb) => listen('stt:progress', cb),
+  sttWarmup: () => ipcRenderer.send('stt:warmup'),
+  sttTranscribe: (samples) => ipcRenderer.invoke('stt:transcribe', samples),
 
   setupExplorerMenu: () => ipcRenderer.invoke('setup:explorer'),
   setupShortcuts: () => ipcRenderer.invoke('setup:shortcuts'),

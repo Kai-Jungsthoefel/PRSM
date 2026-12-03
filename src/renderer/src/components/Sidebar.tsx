@@ -12,6 +12,7 @@ import {
   useStore,
   workspaceOf,
 } from '../store';
+import { HOLD_KEY, HOLD_KEY_CAPITAL, isSttInstalled, offerSetup, sttBackend } from '../dictation';
 import { viewsOf } from '../layout';
 import { getSession } from '../terminals';
 
@@ -68,6 +69,17 @@ function settingsMenu(x: number, y: number): void {
         api.setupShortcuts().then(showToast, (e: Error) => showToast('Fehlgeschlagen: ' + e.message));
       },
     },
+    isSttInstalled()
+      ? {
+          label: 'Spracheingabe ist eingerichtet',
+          hint: sttBackend() || `${HOLD_KEY} halten`,
+          action: () =>
+            showToast(
+              `${HOLD_KEY_CAPITAL} halten, sprechen, loslassen: Der Text landet im aktiven Terminal oder Eingabefeld.` +
+                (sttBackend() ? ` Die Erkennung läuft auf: ${sttBackend()}.` : ''),
+            ),
+        }
+      : { label: 'Spracheingabe einrichten…', hint: 'lokal, ca. 670 MB', action: () => void offerSetup() },
     { separator: true },
     {
       label: 'Tastenkürzel anzeigen',
@@ -88,6 +100,7 @@ function settingsMenu(x: number, y: number): void {
             'Strg+Umschalt+B  Seitenleiste ein/aus',
             'Strg+C / Strg+V  im Terminal: kopieren (bei Auswahl) / einfügen',
             'Rechtsklick im Terminal  kopieren bzw. einfügen',
+            `${HOLD_KEY_CAPITAL} halten  Spracheingabe (loslassen fügt den Text ein)`,
           ].join('\n'),
           fields: [],
           okLabel: 'OK',

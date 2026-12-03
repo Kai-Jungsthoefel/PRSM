@@ -105,6 +105,22 @@ export interface PtyCreateOptions {
 
 export type ProjectPatch = Partial<Pick<Project, 'name' | 'color' | 'pinned'>>;
 
+/** Lokale Spracherkennung (Parakeet über whisper.node) */
+export interface SttStatus {
+  /** das Modell liegt bereit */
+  installed: boolean;
+  /** die Einrichtung läuft gerade */
+  installing: boolean;
+  /** worauf die Erkennung läuft, z. B. „Grafikkarte (Vulkan)“; leer, solange sie nicht geladen ist */
+  backend: string;
+}
+
+export interface SttProgress {
+  /** heruntergeladene Bytes des Modells */
+  received: number;
+  total: number;
+}
+
 export interface PrsmApi {
   getProjects(): Promise<Project[]>;
   onProjectsChanged(cb: (projects: Project[]) => void): () => void;
@@ -159,6 +175,17 @@ export interface PrsmApi {
   clipboardImage(): Promise<string | null>;
   clipboardWrite(text: string): void;
   pathForFile(file: File): string;
+  /** Betriebssystem wie process.platform: win32, darwin, linux */
+  readonly platform: string;
+
+  sttStatus(): Promise<SttStatus>;
+  /** Lädt das Spracherkennungsmodell herunter (einmalig, ca. 670 MB). */
+  sttSetup(): Promise<void>;
+  onSttProgress(cb: (progress: SttProgress) => void): () => void;
+  /** Startet die Spracherkennung vorab, damit das Modell geladen ist, wenn die Aufnahme endet. */
+  sttWarmup(): void;
+  /** Wandelt eine Aufnahme (16 kHz mono, Samples von -1 bis 1) in Text um. */
+  sttTranscribe(samples: Float32Array): Promise<string>;
 
   setupExplorerMenu(): Promise<string>;
   setupShortcuts(): Promise<string>;

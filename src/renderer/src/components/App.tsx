@@ -18,6 +18,7 @@ import {
   useStore,
   workspaceOf,
 } from '../store';
+import { DictationIndicator } from './Dictation';
 import { DialogHost, MenuHost, ToastHost } from './Overlays';
 import { Palette } from './Palette';
 import { Sidebar } from './Sidebar';
@@ -125,6 +126,7 @@ export function App() {
       <MenuHost />
       <DialogHost />
       <ToastHost />
+      <DictationIndicator />
     </div>
   );
 }

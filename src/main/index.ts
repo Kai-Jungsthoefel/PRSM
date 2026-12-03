@@ -20,6 +20,7 @@ import { gitCommitDetails, gitCommitFileDiff, gitDiff, gitLog, gitShow, gitStatu
 import { PtyManager } from './pty';
 import { answerClose, guardClose, loadSession, saveSession } from './session';
 import { normalizePath, Store } from './store';
+import { SpeechToText } from './stt';
 
 const APP_ID = 'dev.prsm.app';
 const TITLEBAR_HEIGHT = 36;
@@ -46,6 +47,7 @@ let pendingOpen: string | null = null;
 const target = (): WebContents | null => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null);
 const ptys = new PtyManager(target);
 const watcher = new FileWatcher(target);
+const stt = new SpeechToText(target);
 
 function iconPath(): string {
   return join(app.getAppPath(), 'resources', 'icon.ico');
@@ -265,6 +267,11 @@ function registerIpc(): void {
   });
   ipcMain.on('clipboard:write', (_e, text: string) => clipboard.writeText(text));
 
+  ipcMain.handle('stt:status', () => stt.status());
+  ipcMain.handle('stt:setup', () => stt.setup());
+  ipcMain.on('stt:warmup', () => stt.warmup());
+  ipcMain.handle('stt:transcribe', (_e, samples: Float32Array) => stt.transcribe(samples));
+
   ipcMain.handle('setup:explorer', () => setupExplorerMenu());
   ipcMain.handle('setup:shortcuts', () => setupShortcuts());
   ipcMain.on('window:titlebar', (_e, color: string, symbolColor: string) => {
@@ -297,6 +304,8 @@ void app.whenReady().then(() => {
   const folder = folderFromArgs(process.argv);
   if (folder) pendingOpen = store.addProject(folder).id;
   createWindow();
+  // Spracherkennung schon mal laden (nur wenn eingerichtet): Das erste Diktat ist dann sofort da
+  setTimeout(() => stt.warmup(), 5000);
 });
 
 // Erst aufräumen, wenn das Fenster wirklich zu ist: Vorher sichert der Renderer
@@ -304,6 +313,7 @@ void app.whenReady().then(() => {
 app.on('will-quit', () => {
   ptys.killAll();
   watcher.closeAll();
+  stt.stop();
   store?.flush();
 });
 

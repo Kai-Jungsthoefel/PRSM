@@ -57,6 +57,8 @@ export interface DialogSpec {
   fields: DialogField[];
   okLabel?: string;
   danger?: boolean;
+  /** „Abbrechen“ auch ohne Eingabefelder zeigen (Rückfragen) */
+  cancel?: boolean;
 }
 
 interface DialogState extends DialogSpec {

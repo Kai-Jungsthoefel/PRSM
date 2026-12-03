@@ -82,6 +82,14 @@ export const IconFile = (p: P) => (
   </Svg>
 );
 
+export const IconMic = (p: P) => (
+  <Svg {...p}>
+    <rect x="9" y="2" width="6" height="12" rx="3" />
+    <path d="M19 10v1a7 7 0 0 1-14 0v-1" />
+    <line x1="12" y1="18" x2="12" y2="22" />
+  </Svg>
+);
+
 export const IconPlay = (p: P) => (
   <Svg {...p}>
     <polygon points="6 3 20 12 6 21 6 3" />

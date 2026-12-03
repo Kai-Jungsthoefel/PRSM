@@ -64,6 +64,8 @@ npm run dev        # mit Hot-Reload (Strg+R lädt neu, F12 öffnet die DevTools)
 npm test           # Typprüfung, Markdown-Tests, Build und Rauchtest mit Screenshots (out/smoke)
 ```
 
+Die Testfenster öffnen sich im Hintergrund, außerhalb des Bildschirms und ohne Fokus, damit sie nicht über deiner Arbeit aufpoppen. Mit `$env:PRSM_TEST_SHOW = "1"` siehst du ihnen zu.
+
 `npm test` prüft auch die Spracheingabe (`scripts/smoke-stt.mjs`). Ist sie eingerichtet, spricht die Windows-Sprachausgabe einen deutschen Satz, PRSM bekommt ihn als Mikrofon, und der Test misst, wie schnell der Text im Terminal steht, einmal mit automatischer Wahl (Grafikkarte, falls vorhanden) und einmal erzwungen auf dem Prozessor. Sonst prüft er nur die Tastenlogik. `PRSM_STT_VARIANT=default` erzwingt den Prozessor, `PRSM_STT_DIR` einen anderen Modellordner.
 
 `scripts/smoke-session.mjs` schließt PRSM wie am Feierabend, während noch ein Befehl läuft, und öffnet es wieder. Tabs, Kacheln, Ordner, Terminal-Inhalt und der vorgetippte Befehl müssen zurückkommen.

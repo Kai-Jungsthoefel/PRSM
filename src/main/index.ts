@@ -28,6 +28,11 @@ const TITLEBAR_HEIGHT = 36;
 // Für Tests: eigener Datenordner, damit die echte Projektliste unberührt bleibt
 const testUserData = process.env.PRSM_USER_DATA;
 if (testUserData) app.setPath('userData', testUserData);
+// Tests laufen im Hintergrund: Fenster außerhalb des Bildschirms, ohne Fokus und ohne Taskleiste, damit
+// es nicht über dem liegt, woran man gerade arbeitet. PRSM_TEST_SHOW=1 zeigt es zum Zuschauen.
+const backgroundWindow = !!testUserData && process.env.PRSM_TEST_SHOW !== '1';
+// sonst hielte Chromium das Fenster außerhalb des Bildschirms für verdeckt und zeichnete es nicht mehr
+if (backgroundWindow) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'ckfile', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
@@ -87,9 +92,11 @@ function createWindow(): void {
     });
     bounds = visible ? saved : { width: saved.width, height: saved.height };
   }
+  if (backgroundWindow) bounds = { x: -20000, y: -20000, width: 1400, height: 900 };
 
   mainWindow = new BrowserWindow({
     ...bounds,
+    skipTaskbar: backgroundWindow,
     minWidth: 800,
     minHeight: 500,
     show: false,
@@ -105,11 +112,13 @@ function createWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       spellcheck: false,
+      // im Hintergrund nicht drosseln, sonst stehen Terminal und Animationen im Test still
+      backgroundThrottling: !backgroundWindow,
     },
   });
   mainWindow.setMenu(null);
-  if (saved?.maximized) mainWindow.maximize();
-  mainWindow.once('ready-to-show', () => mainWindow?.show());
+  if (saved?.maximized && !backgroundWindow) mainWindow.maximize();
+  mainWindow.once('ready-to-show', () => (backgroundWindow ? mainWindow?.showInactive() : mainWindow?.show()));
 
   const wc = mainWindow.webContents;
   wc.setWindowOpenHandler(({ url }) => {

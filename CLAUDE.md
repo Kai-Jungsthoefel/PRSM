@@ -53,6 +53,7 @@ npm run typecheck  # nur die Typprüfung
 
 - `scripts/check-md.mjs` prüft `markdown.ts` ohne Electron.
 - `scripts/smoke.mjs` startet die gebaute App mit Playwright und einem Testprojekt unter `%TEMP%`. Die Variable `PRSM_USER_DATA` gibt der App einen eigenen Datenordner, damit die echte Projektliste unberührt bleibt. Screenshots landen in `out/smoke/`. Nach Änderungen an der Oberfläche sieh sie dir an.
+- Mit `PRSM_USER_DATA` öffnet PRSM sein Fenster im Hintergrund (außerhalb des Bildschirms, ohne Fokus und Taskleiste), damit Testläufe nicht über der Arbeit des Nutzers aufpoppen. `PRSM_TEST_SHOW=1` zeigt es zum Zuschauen.
 - `scripts/smoke-session.mjs` schließt die App und startet sie mit demselben Datenordner neu. Er prüft, ob der Arbeitsstand zurückkommt.
 - Neue Funktionen bekommen eine Prüfung im Rauchtest.
 - Der Rauchtest benutzt die echte Zwischenablage. Nutze dafür `saveClipboard`, `restoreClipboard` und `copiedBy`, damit der Inhalt des Nutzers erhalten bleibt.

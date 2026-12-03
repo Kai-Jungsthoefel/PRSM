@@ -67,6 +67,14 @@ async function clearTerminal(page) {
   }, visiblePage, { timeout: 10000 });
 }
 
+/** Der eingefügte Text geht erst durch PowerShell und kommt dann zurück auf den Bildschirm: bis zu 5 s darauf warten. */
+async function terminalTextWithHit(page) {
+  await page
+    .waitForFunction((sel) => /anmeldung/i.test((document.querySelector(`${sel} .xterm-rows`)?.textContent ?? '').replace(/\s+/g, '')), visiblePage, { timeout: 5000 })
+    .catch(() => {});
+  return terminalText(page);
+}
+
 // ---------------------------------------------------------------- Teil A: ohne Modell
 {
   const empty = join(work, 'kein-modell');
@@ -167,7 +175,7 @@ if (!sttReady) {
     const holdMs = Math.round(seconds * 2000) + 400;
     try {
       // 1) ins Terminal, über die Taste; das erste Mal lädt eventuell noch das Modell
-      const first = await dictate(page, holdMs, () => terminalText(page));
+      const first = await dictate(page, holdMs, () => terminalTextWithHit(page));
       check(
         hits(first.text) > 0,
         `Diktat landet im Terminal (${first.ms} ms nach dem Loslassen, eventuell mit Laden des Modells)` +
@@ -181,7 +189,7 @@ if (!sttReady) {
       await clearTerminal(page);
 
       // 2) ein zweites Mal: jetzt ist das Modell sicher geladen
-      const second = await dictate(page, holdMs, () => terminalText(page));
+      const second = await dictate(page, holdMs, () => terminalTextWithHit(page));
       check(hits(second.text) > 0, `Zweites Diktat (${second.ms} ms nach dem Loslassen)` + (hits(second.text) > 0 ? '' : ': ' + JSON.stringify(second.text.trim().slice(-200))));
       // Aufnahme-Nachlauf (200 ms) und Anzeige eingerechnet
       // wohin die Zeit geht: Zeitmarken aus dictation.ts, relativ zum Loslassen (genauer als die Messung
@@ -209,7 +217,8 @@ if (!sttReady) {
       await page.waitForTimeout(holdMs);
       await page.click('.tabbar-actions .pane-btn.mic');
       await page.waitForSelector('.dictation', { state: 'detached', timeout: 60000 });
-      check(hits(await terminalText(page)) > 0, 'Mikrofon-Knopf: klicken, sprechen, klicken');
+      const buttonText = await terminalTextWithHit(page);
+      check(hits(buttonText) > 0, 'Mikrofon-Knopf: klicken, sprechen, klicken' + (hits(buttonText) > 0 ? '' : ': ' + JSON.stringify(buttonText.trim().slice(-200))));
       await page.keyboard.press('Escape');
 
       check(errors.length === 0, 'Keine Fehler in der Konsole' + (errors.length ? ': ' + errors.join(' | ') : ''));
@@ -226,7 +235,7 @@ if (!sttReady) {
       try {
         // erst warten, bis das Modell geladen ist (PRSM lädt es 5 s nach dem Start vor), dann messen
         for (const end = Date.now() + 60000; !(await backendOf(cpu.page)) && Date.now() < end; ) await cpu.page.waitForTimeout(300);
-        const result = await dictate(cpu.page, holdMs, () => terminalText(cpu.page));
+        const result = await dictate(cpu.page, holdMs, () => terminalTextWithHit(cpu.page));
         const backend = await backendOf(cpu.page);
         check(hits(result.text) > 0 && backend === 'Prozessor', `Ohne Grafikkarte: Diktat auf dem Prozessor (${result.ms} ms nach dem Loslassen, ${backend})`);
         check(cpu.errors.length === 0, 'Keine Fehler in der Konsole' + (cpu.errors.length ? ': ' + cpu.errors.join(' | ') : ''));

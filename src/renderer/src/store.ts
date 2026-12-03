@@ -608,21 +608,10 @@ export function runCommand(projectId: string, command: string, cwdRel: string, o
   openTerminal(projectId, { cwd, command, title: opts.title });
 }
 
-/** Schickt eine Bitte an Claude: in eine laufende Claude-Sitzung einfügen oder eine neue starten. */
-export function sendToClaude(projectId: string, prompt: string): void {
-  const ws = workspaceOf(projectId);
-  if (!ws) return;
-  const found = findView(ws, (v) => v.kind === 'terminal' && !!getSession(v.id)?.isClaude);
-  if (found) {
-    focusView(projectId, found.tab.id, found.view.id);
-    const session = getSession(found.view.id)!;
-    session.paste(prompt);
-    session.focus();
-    showToast('In die laufende Claude-Sitzung eingefügt – mit Enter abschicken.');
-    return;
-  }
-  const safe = prompt.replace(/"/g, '“').replace(/'/g, "''");
-  openTerminal(projectId, { command: `claude '${safe}'`, title: 'Claude' });
+/** Legt einen Prompt in die Zwischenablage, zum Einfügen in die laufende KI-Sitzung (egal welches Werkzeug). */
+export function copyPrompt(prompt: string): void {
+  api.clipboardWrite(prompt);
+  showToast('Prompt kopiert – in deine KI-Sitzung einfügen.');
 }
 
 // ---------------------------------------------------------------- Oberfläche

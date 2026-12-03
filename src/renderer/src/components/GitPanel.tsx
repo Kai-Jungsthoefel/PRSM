@@ -3,10 +3,10 @@ import type { GitFile, Project } from '../../../shared/types';
 import { api } from '../api';
 import { buildGraph, relativeTime } from '../gitGraph';
 import { joinPath } from '../paths';
-import { openDiff, openFile, openHistory, sendToClaude, showMenu, type Workspace } from '../store';
+import { copyPrompt, openDiff, openFile, openHistory, showMenu, type Workspace } from '../store';
 import { GraphCell, RefBadges } from './GitParts';
 import { useGitData } from './HistoryView';
-import { IconArrowDown, IconArrowUp, IconBranch, IconHistory, IconRefresh } from './icons';
+import { IconArrowDown, IconArrowUp, IconBranch, IconCopy, IconHistory, IconRefresh } from './icons';
 
 function statusLetter(f: GitFile): { letter: string; cls: string; label: string } {
   if (f.index === '?' && f.work === '?') return { letter: 'N', cls: 'added', label: 'neu (noch nicht in Git)' };
@@ -75,11 +75,13 @@ export function GitPanel({ project, ws, visible }: { project: Project; ws: Works
           <span>Änderungen ({status.files.length})</span>
           {status.files.length > 0 && (
             <button
-              class="icon-btn"
-              title="Claude bitten, die Änderungen zu committen"
-              onClick={() => sendToClaude(project.id, 'Bitte schau dir die aktuellen Änderungen an und committe sie mit einer passenden Nachricht.')}
+              class="icon-btn copy-commit-prompt"
+              title="Prompt kopieren: Änderungen committen lassen"
+              onClick={() =>
+                copyPrompt(`Bitte schau dir die aktuellen Änderungen im Repository ${project.path} an und committe sie mit einer passenden Nachricht.`)
+              }
             >
-              ✳
+              <IconCopy size={12} />
             </button>
           )}
         </div>

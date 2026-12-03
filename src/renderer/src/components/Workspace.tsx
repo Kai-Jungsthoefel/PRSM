@@ -64,7 +64,7 @@ function ViewIcon({ view }: { view: View }) {
   if (view.kind === 'terminal') {
     const s = getSession(view.id);
     if (s?.exited) return <span class="view-icon exited">■</span>;
-    if (s?.isClaude) return <span class="view-icon claude">✳</span>;
+    if (s?.isAgent) return <span class="view-icon claude" title="KI-Agent läuft">✳</span>;
     return (
       <span class={'view-icon' + (s?.running ? ' running' : '')}>
         <IconTerminal size={12} />

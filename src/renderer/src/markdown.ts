@@ -6,7 +6,14 @@ export type MdBlock =
   | { kind: 'html'; html: string; start: number; end: number }
   | { kind: 'comment'; text: string; start: number; end: number };
 
-const COMMENT_RE = /<!--\s*@claude\b([\s\S]*?)-->/g;
+/** Kommentare für die KI: <!-- @ai … --> */
+const COMMENT_RE = /<!--\s*@ai\b([\s\S]*?)-->/g;
+const COMMENT_START = /<!--\s*@ai\b/;
+
+/** Prompt für eine laufende KI-Sitzung (egal welches Werkzeug), der die Kommentare einer Datei abarbeiten lässt. */
+export function commentsPrompt(path: string): string {
+  return `Bitte arbeite die Kommentare der Form <!-- @ai … --> in ${path} ab und entferne jeden Kommentar, sobald er erledigt ist.`;
+}
 
 let currentBaseDir = '';
 
@@ -43,7 +50,7 @@ export function parseBlocks(src: string, baseDir: string): MdBlock[] {
     const end = start + token.raw.length;
     pos = end;
     if (token.type === 'space') continue;
-    if (token.type === 'html' && /<!--\s*@claude\b/.test(token.raw)) {
+    if (token.type === 'html' && COMMENT_START.test(token.raw)) {
       COMMENT_RE.lastIndex = 0;
       let m: RegExpExecArray | null;
       while ((m = COMMENT_RE.exec(token.raw))) {
@@ -65,12 +72,12 @@ export function countComments(src: string): number {
   return (src.match(COMMENT_RE) ?? []).length;
 }
 
-/** Fügt einen Kommentar für Claude als HTML-Kommentar hinter dem Block ein. */
+/** Fügt einen Kommentar für die KI als HTML-Kommentar hinter dem Block ein. */
 export function insertComment(src: string, at: number, quote: string, text: string): string {
   const clean = text.replace(/-->/g, '-- >').trim();
   const q = quote.replace(/\s+/g, ' ').replace(/-->/g, '-- >').trim();
   const shortQuote = q.length > 80 ? q.slice(0, 77) + '…' : q;
-  const comment = shortQuote ? `<!-- @claude zu „${shortQuote}“: ${clean} -->` : `<!-- @claude: ${clean} -->`;
+  const comment = shortQuote ? `<!-- @ai zu „${shortQuote}“: ${clean} -->` : `<!-- @ai: ${clean} -->`;
   const before = src.slice(0, at);
   const after = src.slice(at);
   // Genau eine Leerzeile vor und nach dem Kommentar, egal wie viele schon da sind

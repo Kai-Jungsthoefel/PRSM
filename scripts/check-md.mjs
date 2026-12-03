@@ -1,4 +1,4 @@
-// Prüft das Einfügen und Entfernen von Claude-Kommentaren an einigen Beispielen.
+// Prüft das Einfügen und Entfernen von KI-Kommentaren an einigen Beispielen.
 //   node scripts/check-md.mjs
 import { build } from 'vite';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -32,15 +32,20 @@ const expect = (label, actual, wanted) => {
   console.log((ok ? 'OK     ' : 'FEHLER ') + label + (ok ? '' : `\n  erwartet: ${JSON.stringify(wanted)}\n  bekommen: ${JSON.stringify(actual)}`));
 };
 
-const src = 'Absatz eins.\n\n<!-- @claude: alt -->\n\n## Titel\n';
+const src = 'Absatz eins.\n\n<!-- @ai: alt -->\n\n## Titel\n';
 expect('Kommentar zwischen Blöcken', md.insertComment(src, 'Absatz eins.'.length, 'eins', 'neu'),
-  'Absatz eins.\n\n<!-- @claude zu „eins“: neu -->\n\n<!-- @claude: alt -->\n\n## Titel\n');
-expect('Kommentar am Dateiende', md.insertComment('Text\n', 5, '', 'ende'), 'Text\n\n<!-- @claude: ende -->\n');
-expect('Kommentar ohne Zeilenumbruch am Ende', md.insertComment('Text', 4, '', 'x'), 'Text\n\n<!-- @claude: x -->\n');
-expect('--> im Text wird entschärft', md.insertComment('A', 1, '', 'a --> b'), 'A\n\n<!-- @claude: a -- > b -->\n');
-const withComment = 'A\n\n<!-- @claude: x -->\n\nB\n';
+  'Absatz eins.\n\n<!-- @ai zu „eins“: neu -->\n\n<!-- @ai: alt -->\n\n## Titel\n');
+expect('Kommentar am Dateiende', md.insertComment('Text\n', 5, '', 'ende'), 'Text\n\n<!-- @ai: ende -->\n');
+expect('Kommentar ohne Zeilenumbruch am Ende', md.insertComment('Text', 4, '', 'x'), 'Text\n\n<!-- @ai: x -->\n');
+expect('--> im Text wird entschärft', md.insertComment('A', 1, '', 'a --> b'), 'A\n\n<!-- @ai: a -- > b -->\n');
+const withComment = 'A\n\n<!-- @ai: x -->\n\nB\n';
 const start = withComment.indexOf('<!--');
 expect('Kommentar entfernen', md.removeRange(withComment, start, withComment.indexOf('-->') + 3), 'A\n\nB\n');
-expect('Kommentare zählen', md.countComments(withComment + '<!-- @claude zu „y“: z -->'), 2);
+expect('Kommentare zählen', md.countComments(withComment + '<!-- @ai zu „y“: z -->'), 2);
+expect('Kommentare werden als Kommentar angezeigt, andere HTML-Kommentare nicht',
+  md.parseBlocks('A\n\n<!-- @ai: eins -->\n\n<!-- nur eine Notiz -->\n\n<!-- @ai zu „A“: zwei -->\n', '').filter((b) => b.kind === 'comment').map((b) => b.text).join(' | '),
+  'eins | zu „A“: zwei');
+expect('Prompt nennt Form und Pfad', md.commentsPrompt('C:\\p\\plan.md'),
+  'Bitte arbeite die Kommentare der Form <!-- @ai … --> in C:\\p\\plan.md ab und entferne jeden Kommentar, sobald er erledigt ist.');
 
 process.exit(failed ? 1 : 0);

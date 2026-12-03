@@ -136,8 +136,9 @@ export class TerminalSession {
     return baseName(this.cwd) || this.cwd;
   }
 
-  get isClaude(): boolean {
-    return this.running && /^claude(\.cmd|\.exe)?(\s|$)/i.test(this.runningCommand);
+  /** Läuft gerade ein KI-Agent im Terminal? (für das ✳ im Tab) */
+  get isAgent(): boolean {
+    return this.running && /^(claude|codex|opencode|copilot|gemini|aider)(\.cmd|\.exe)?(\s|$)/i.test(this.runningCommand);
   }
 
   /** Hängt das Terminal in den sichtbaren Container und startet bei Bedarf die Shell. */

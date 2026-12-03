@@ -7,7 +7,7 @@ Ein Fenster für alle Projekte: Terminals, gemerkte Befehle, Dateien und Git. Je
 ## Was es kann
 
 - **Projekte**: Die Liste links zeigt unter „Offen“ die Projekte dieser Sitzung (Strg+1 … 9 wechselt) und unter „Zuletzt“ alle anderen. Titelleiste und Akzente nehmen die Farbe des aktiven Projekts an. Rechtsklick auf ein Projekt: umbenennen, Farbe, anheften, schließen.
-- **Terminals im Fenster**: PowerShell-Tabs pro Projekt. Ein Tab zeigt an, ob gerade etwas läuft (grüner Puls) und ob Claude läuft (✳).
+- **Terminals im Fenster**: PowerShell-Tabs pro Projekt. Ein Tab zeigt an, ob gerade etwas läuft (grüner Puls) und ob ein KI-Agent läuft (✳: Claude Code, Codex, OpenCode, Copilot, Gemini oder Aider).
 - **Bilder einfügen**: Liegt ein Screenshot in der Zwischenablage (z. B. vom Snipping Tool), legt Strg+V ihn als PNG unter `%TEMP%\prsm-bilder` ab und fügt den Pfad ein. Claude hängt das Bild dann an. Die Bilder werden nach einer Woche aufgeräumt.
 - **Kacheln**: Ein Tab kann mehrere Terminals, Dateien oder den Git-Verlauf nebeneinander oder untereinander zeigen.
   - Strg+Umschalt+D teilt nach rechts, Strg+Umschalt+U nach unten. Dasselbe geht über die Knöpfe rechts in der Tableiste.
@@ -18,7 +18,8 @@ Ein Fenster für alle Projekte: Terminals, gemerkte Befehle, Dateien und Git. Je
 - **Befehle**: Alles, was du in einem Terminal eintippst, landet automatisch im Verlauf des Projekts, mit Ordner und Erfolg oder Fehler. Mit ☆ merkst du dir einen Befehl unter einem Namen. ▶ startet ihn in einem neuen Tab, ↵ im aktiven Terminal. Skripte aus der `package.json` werden automatisch angeboten.
 - **Suche** (Strg+Umschalt+P): Projekte und gemerkte Befehle aller Projekte, z. B. „glimmis dev“ und Enter.
 - **Dateien**: Dateibaum, ❯_ öffnet ein Terminal im jeweiligen Ordner. Markdown wird schön angezeigt und aktualisiert sich, wenn der Agent die Datei ändert.
-- **Kommentare für Claude**: Markiere Text in einer Markdown-Datei und klicke auf „✳ Kommentar für Claude“. Der Kommentar landet als `<!-- @claude zu „…“: … -->` in der Datei. „✳ n Kommentare an Claude“ schickt die Bitte an eine laufende Claude-Sitzung (eingefügt, Enter schickt ab) oder startet eine neue.
+- **Kommentare für die KI**: Markiere Text in einer Markdown-Datei und klicke auf „✳ Kommentar für die KI“. Der Kommentar landet als `<!-- @ai zu „…“: … -->` in der Datei. „⧉ Prompt für n Kommentare kopieren“ legt einen Prompt in die Zwischenablage, der die Kommentare abarbeiten lässt. Den fügst du in deine laufende Sitzung ein, egal ob Claude Code, Codex, OpenCode oder ein anderes Werkzeug.
+- **Prompts kopieren**: Auch an anderen Stellen kopiert PRSM fertige Prompts, statt selbst eine Sitzung zu starten: Rechtsklick auf eine Datei → „Prompt kopieren: „Schau dir das an““, das Kopiersymbol neben „Änderungen“ im Git-Bereich (committen lassen) und „⧉ Prompt kopieren: Commit erklären“ in den Commit-Details. Die Prompts enthalten vollständige Pfade, damit sie in jeder Sitzung funktionieren.
 - **Git**: Branch, ↑/↓ gegenüber dem Server, geänderte Dateien mit Diff.
   - Der Verlauf ist ein echter Graph: Linien pro Branch, Merge-Punkte, Etiketten für Branch, Server-Branch (☁) und Tag.
   - Der aktuelle Branch leuchtet in der Projektfarbe.

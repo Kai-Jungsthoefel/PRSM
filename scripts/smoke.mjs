@@ -27,7 +27,7 @@ write(
     '',
     'Ein **kurzer** Absatz mit `code` und einem [Link](https://example.com).',
     '',
-    '<!-- @claude: Diesen Abschnitt bitte ausformulieren -->',
+    '<!-- @ai: Diesen Abschnitt bitte ausformulieren -->',
     '',
     '## Aufgaben',
     '',
@@ -80,6 +80,41 @@ const check = (ok, label) => {
 
 const visiblePage = '.tab-page[style*="flex"]';
 
+// Einige Prüfungen benutzen die echte Zwischenablage: vorher sichern (Text oder Bild), danach wiederherstellen.
+const saveClipboard = () =>
+  app.evaluate(async ({ clipboard }) => {
+    const text = await clipboard.readText();
+    let png = null;
+    if (!text && (await clipboard.has('image/png'))) {
+      const item = (await clipboard.read()).find((i) => i.types.includes('image/png'));
+      if (item) png = Buffer.from(await (await item.getType('image/png')).arrayBuffer()).toString('base64');
+    }
+    return { text, png };
+  });
+const restoreClipboard = (saved) =>
+  app.evaluate(async ({ clipboard, ClipboardItem }, s) => {
+    if (s.text) await clipboard.writeText(s.text);
+    else if (s.png) {
+      const blob = new Blob([Buffer.from(s.png, 'base64')], { type: 'image/png' });
+      await clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    } else clipboard.clear();
+  }, saved);
+/** Klickt einen Kopierknopf und gibt zurück, was in der Zwischenablage landet (wartet auf `expected`). */
+const copiedBy = async (locator, expected) => {
+  const saved = await saveClipboard();
+  try {
+    await locator.click();
+    let text = '';
+    for (let i = 0; i < 20 && !text.includes(expected); i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      text = await app.evaluate(({ clipboard }) => clipboard.readText());
+    }
+    return text;
+  } finally {
+    await restoreClipboard(saved);
+  }
+};
+
 try {
   const page = await app.firstWindow();
   const errors = [];
@@ -101,16 +136,7 @@ try {
   check(true, 'Befehl läuft im Terminal');
 
   // Bild in der Zwischenablage (z. B. Snipping Tool): Strg+V fügt den Pfad einer PNG-Datei ein.
-  // Die echte Zwischenablage wird danach wiederhergestellt.
-  const savedClipboard = await app.evaluate(async ({ clipboard }) => {
-    const text = await clipboard.readText();
-    let png = null;
-    if (!text && (await clipboard.has('image/png'))) {
-      const item = (await clipboard.read()).find((i) => i.types.includes('image/png'));
-      if (item) png = Buffer.from(await (await item.getType('image/png')).arrayBuffer()).toString('base64');
-    }
-    return { text, png };
-  });
+  const clipboardBeforePaste = await saveClipboard();
   try {
     await app.evaluate(async ({ clipboard, ClipboardItem, nativeImage }) => {
       const png = nativeImage.createFromBitmap(Buffer.alloc(8 * 8 * 4, 200), { width: 8, height: 8 }).toPNG();
@@ -122,13 +148,7 @@ try {
     check(!!pasted && existsSync(pasted), 'Bild aus der Zwischenablage als Pfad eingefügt: ' + pasted);
     await page.keyboard.press('Escape');
   } finally {
-    await app.evaluate(async ({ clipboard, ClipboardItem }, saved) => {
-      if (saved.text) await clipboard.writeText(saved.text);
-      else if (saved.png) {
-        const blob = new Blob([Buffer.from(saved.png, 'base64')], { type: 'image/png' });
-        await clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-      } else clipboard.clear();
-    }, savedClipboard);
+    await restoreClipboard(clipboardBeforePaste);
   }
 
   await page.waitForSelector('.cmd.history', { timeout: 8000 }).catch(() => {});
@@ -211,7 +231,7 @@ try {
     ),
   );
   check(indent['plan.md'] > indent['docs'], 'Dateibaum eingerückt: ' + JSON.stringify(indent));
-  check((await page.locator('.md-comment').count()) === 1, 'Markdown gerendert, Claude-Kommentar erkannt');
+  check((await page.locator('.md-comment').count()) === 1, 'Markdown gerendert, KI-Kommentar erkannt');
   await page.locator('.markdown strong').first().dblclick();
   await page.waitForSelector('.comment-fab', { timeout: 3000 });
   await page.click('.comment-fab');
@@ -220,6 +240,12 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('.md-comment').length === 2, null, { timeout: 5000 });
   check(true, 'Kommentar per Markierung eingefügt');
   await page.screenshot({ path: join(outDir, '2-markdown.png') });
+
+  // Kopierknopf: der Prompt für die Kommentare landet in der Zwischenablage
+  const copyButton = page.locator('.copy-prompt');
+  check((await copyButton.textContent())?.includes('2 Kommentare') ?? false, 'Kopierknopf zählt die Kommentare');
+  const commentsPrompt = await copiedBy(copyButton, 'Bitte arbeite');
+  check(commentsPrompt.includes('<!-- @ai … -->') && commentsPrompt.includes(join('docs', 'plan.md')), 'Prompt für Kommentare kopiert: ' + commentsPrompt);
 
   // Git-Seitenleiste
   await page.click('.rail-btn:has-text("Git")');
@@ -243,6 +269,8 @@ try {
   check(true, 'Diff im Commit-Detail');
   check((await page.locator('.hrow.wip').count()) === 1, 'Nicht committete Änderungen werden angezeigt');
   await page.screenshot({ path: join(outDir, '3-git-verlauf.png') });
+  const explainPrompt = await copiedBy(page.locator('.copy-explain-prompt'), 'Erkläre mir');
+  check(explainPrompt.includes('Suche zusammengeführt') && explainPrompt.includes('Beispielprojekt'), 'Prompt „Commit erklären“ kopiert: ' + explainPrompt);
 
   // Suche
   await page.keyboard.press('Control+Shift+P');

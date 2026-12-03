@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { DirEntry, Project } from '../../../shared/types';
 import { api } from '../api';
 import { relativeTo } from '../paths';
-import { notify, openFile, openTerminal, sendToClaude, showMenu, type Workspace } from '../store';
+import { copyPrompt, notify, openFile, openTerminal, showMenu, type Workspace } from '../store';
 
 const MUTED_DIRS = new Set(['node_modules', 'dist', 'out', 'build', '.venv', 'venv', '__pycache__', '.next', 'coverage']);
 
@@ -36,7 +36,7 @@ function entryMenu(project: Project, entry: DirEntry, x: number, y: number): voi
     { label: 'Relativen Pfad kopieren', action: () => api.clipboardWrite(rel) },
     { label: 'Vollständigen Pfad kopieren', action: () => api.clipboardWrite(entry.path) },
     { separator: true },
-    { label: 'An Claude: Datei ansehen', hint: rel, action: () => sendToClaude(project.id, `Schau dir bitte ${rel} an.`) },
+    { label: 'Prompt kopieren: „Schau dir das an“', hint: rel, action: () => copyPrompt(`Schau dir bitte ${entry.path} an.`) },
   ]);
 }
 

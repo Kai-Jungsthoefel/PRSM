@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { FileContent, Project } from '../../../shared/types';
 import { api } from '../api';
-import { countComments, insertComment, parseBlocks, removeRange } from '../markdown';
+import { commentsPrompt, countComments, insertComment, parseBlocks, removeRange } from '../markdown';
 import { dirName, joinPath, relativeTo, toFileUrl } from '../paths';
-import { openDialog, openFile, sendToClaude, showToast } from '../store';
+import { copyPrompt, openDialog, openFile, showToast } from '../store';
 
 const IMAGE_RE = /\.(png|jpe?g|gif|svg|webp|ico|bmp)$/i;
 
@@ -82,7 +82,7 @@ export function FileView({ project, path }: Props) {
     );
   }
 
-  if (isMarkdown) return <MarkdownView project={project} path={path} rel={rel} text={content.text} eol={content.eol} toolbar={toolbar} />;
+  if (isMarkdown) return <MarkdownView project={project} path={path} text={content.text} eol={content.eol} toolbar={toolbar} />;
 
   return (
     <div class="file-view">
@@ -102,13 +102,12 @@ export function FileView({ project, path }: Props) {
 interface MdProps {
   project: Project;
   path: string;
-  rel: string;
   text: string;
   eol: '\n' | '\r\n';
   toolbar: (extra?: preact.ComponentChildren) => preact.JSX.Element;
 }
 
-function MarkdownView({ project, path, rel, text, eol, toolbar }: MdProps) {
+function MarkdownView({ project, path, text, eol, toolbar }: MdProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [selection, setSelection] = useState<{ top: number; left: number; quote: string; at: number } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -147,9 +146,9 @@ function MarkdownView({ project, path, rel, text, eol, toolbar }: MdProps) {
   const addComment = async (quote: string, at: number): Promise<void> => {
     setSelection(null);
     const values = await openDialog({
-      title: 'Kommentar für Claude',
+      title: 'Kommentar für die KI',
       text: quote ? `Zu: „${quote.length > 160 ? quote.slice(0, 157) + '…' : quote}“` : undefined,
-      fields: [{ key: 'text', label: 'Was soll Claude hier tun?', value: '', multiline: true, placeholder: 'z. B. Abschnitt kürzen, Beispiel ergänzen …' }],
+      fields: [{ key: 'text', label: 'Was soll die KI hier tun?', value: '', multiline: true, placeholder: 'z. B. Abschnitt kürzen, Beispiel ergänzen …' }],
       okLabel: 'Kommentar einfügen',
     });
     if (!values?.text?.trim()) return;
@@ -229,16 +228,11 @@ function MarkdownView({ project, path, rel, text, eol, toolbar }: MdProps) {
           </button>
           {comments > 0 && (
             <button
-              class="btn small claude"
-              title="Claude bitten, die Kommentare abzuarbeiten"
-              onClick={() =>
-                sendToClaude(
-                  project.id,
-                  `Bitte arbeite die @claude-Kommentare in ${rel} ab und entferne jeden Kommentar, sobald er erledigt ist.`,
-                )
-              }
+              class="btn small claude copy-prompt"
+              title="Kopiert einen Prompt, der die Kommentare abarbeiten lässt. In deine laufende KI-Sitzung einfügen."
+              onClick={() => copyPrompt(commentsPrompt(path))}
             >
-              ✳ {comments} {comments === 1 ? 'Kommentar' : 'Kommentare'} an Claude
+              ⧉ Prompt für {comments} {comments === 1 ? 'Kommentar' : 'Kommentare'} kopieren
             </button>
           )}
           <button class="btn small" onClick={() => setEditing(text)}>
@@ -270,7 +264,7 @@ function MarkdownView({ project, path, rel, text, eol, toolbar }: MdProps) {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => void addComment(selection.quote, selection.at)}
           >
-            ✳ Kommentar für Claude
+            ✳ Kommentar für die KI
           </button>
         )}
       </div>

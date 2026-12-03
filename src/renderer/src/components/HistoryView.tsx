@@ -3,7 +3,7 @@ import type { GitChangedFile, GitCommit, GitCommitDetails, GitStatus, Project } 
 import { api } from '../api';
 import { buildGraph, relativeTime } from '../gitGraph';
 import { joinPath } from '../paths';
-import { notify, openFile, sendToClaude, showToast, togglePanel, type View } from '../store';
+import { copyPrompt, notify, openFile, showToast, togglePanel, type View } from '../store';
 import { Avatar, DiffText, GraphCell, RefBadges, statusInfo } from './GitParts';
 import { IconArrowDown, IconArrowUp, IconBranch, IconClose, IconCopy, IconPencil, IconRefresh, IconSearch } from './icons';
 
@@ -102,8 +102,12 @@ function CommitDetailsPanel({ project, hash, onSelect, onClose }: { project: Pro
           ))}
         </div>
         <div class="cd-actions">
-          <button class="btn small claude" onClick={() => sendToClaude(project.id, `Erkläre mir bitte kurz, was Commit ${details.hash.slice(0, 7)} („${details.subject}“) ändert.`)}>
-            ✳ Claude erklären lassen
+          <button
+            class="btn small claude copy-explain-prompt"
+            title="Kopiert einen Prompt, der den Commit erklären lässt. In deine laufende KI-Sitzung einfügen."
+            onClick={() => copyPrompt(`Erkläre mir bitte kurz, was Commit ${details.hash.slice(0, 7)} („${details.subject}“) im Repository ${project.path} ändert.`)}
+          >
+            ⧉ Prompt kopieren: Commit erklären
           </button>
         </div>
         <div class="section-head">

@@ -46,7 +46,10 @@ export interface GitStatus {
   upstream: string;
   ahead: number;
   behind: number;
+  /** Pfade relativ zum Repository-Ordner, mit „/“ */
   files: GitFile[];
+  /** Der abgefragte Ordner relativ zum Repository-Ordner, z. B. "web/"; leer, wenn es der Repository-Ordner selbst ist */
+  prefix: string;
 }
 
 export interface GitRef {

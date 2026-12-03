@@ -631,6 +631,49 @@ a {
   height: 22px;
 }
 
+/* Nicht committete Änderungen im Dateibaum (wie in VS Code) */
+.tree-row .tree-name.git-modified {
+  color: var(--yellow);
+}
+.tree-row .tree-name.git-added {
+  color: var(--green);
+}
+.tree-row .tree-name.git-renamed {
+  color: var(--blue);
+}
+.tree-row .tree-name.git-deleted,
+.tree-row .tree-name.git-conflict {
+  color: var(--red);
+}
+
+.tree-git {
+  font-size: 11px;
+}
+
+.tree-git-dot {
+  width: 14px;
+  flex: none;
+  font-size: 8px;
+  text-align: center;
+}
+.tree-git-dot.modified {
+  color: var(--yellow);
+}
+.tree-git-dot.added {
+  color: var(--green);
+}
+.tree-git-dot.conflict {
+  color: var(--red);
+}
+
+.tree-row.ghost .tree-name {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+.tree-row.ghost.dir {
+  cursor: default;
+}
+
 /* Git */
 
 .branch {

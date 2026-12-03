@@ -1,4 +1,4 @@
-import type { GitRef } from '../../../shared/types';
+import type { GitFile, GitRef } from '../../../shared/types';
 import { avatarColor, initials, LANE_COLORS, refBadges, type GraphRow } from '../gitGraph';
 import { IconBranch, IconCloud, IconCommit, IconTag } from './icons';
 
@@ -95,6 +95,26 @@ export function DiffText({ text }: { text: string | null }) {
       ))}
     </>
   );
+}
+
+/** Buchstabe, Farbe und Beschreibung einer nicht committeten Datei (Git-Bereich und Dateibaum). */
+export function statusLetter(f: GitFile): { letter: string; cls: string; label: string } {
+  if (f.index === '?' && f.work === '?') return { letter: 'N', cls: 'added', label: 'neu (noch nicht in Git)' };
+  const c = f.index !== ' ' ? f.index : f.work;
+  switch (c) {
+    case 'M':
+      return { letter: 'M', cls: 'modified', label: 'geändert' };
+    case 'A':
+      return { letter: 'A', cls: 'added', label: 'hinzugefügt' };
+    case 'D':
+      return { letter: 'D', cls: 'deleted', label: 'gelöscht' };
+    case 'R':
+      return { letter: 'R', cls: 'renamed', label: 'umbenannt' };
+    case 'U':
+      return { letter: '!', cls: 'deleted', label: 'Konflikt' };
+    default:
+      return { letter: c, cls: '', label: c };
+  }
 }
 
 export function statusInfo(status: string): { label: string; cls: string; letter: string } {

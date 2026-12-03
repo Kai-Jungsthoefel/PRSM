@@ -463,7 +463,7 @@ export function WorkspaceView({ ws, visible }: { ws: Workspace; visible: boolean
       {ws.panelOpen && (
         <aside class="panel">
           {ws.panel === 'commands' && <CommandsPanel project={project} />}
-          {ws.panel === 'files' && <FilesPanel project={project} ws={ws} />}
+          {ws.panel === 'files' && <FilesPanel project={project} ws={ws} visible={visible} />}
           {ws.panel === 'git' && <GitPanel project={project} ws={ws} visible={visible} />}
         </aside>
       )}

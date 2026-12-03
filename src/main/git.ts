@@ -18,15 +18,19 @@ function git(cwd: string, args: string[]): Promise<string> {
 }
 
 export async function gitStatus(cwd: string): Promise<GitStatus> {
-  const empty: GitStatus = { isRepo: false, branch: '', upstream: '', ahead: 0, behind: 0, files: [] };
+  const empty: GitStatus = { isRepo: false, branch: '', upstream: '', ahead: 0, behind: 0, files: [], prefix: '' };
   let out: string;
+  let prefix: string;
   try {
-    out = await git(cwd, ['status', '--porcelain=v1', '-b', '-z', '--untracked-files=all']);
+    [out, prefix] = await Promise.all([
+      git(cwd, ['status', '--porcelain=v1', '-b', '-z', '--untracked-files=all']),
+      git(cwd, ['rev-parse', '--show-prefix']),
+    ]);
   } catch {
     return empty;
   }
   const parts = out.split('\0');
-  const status: GitStatus = { ...empty, isRepo: true };
+  const status: GitStatus = { ...empty, isRepo: true, prefix: prefix.trim() };
   const files: GitFile[] = [];
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i]!;

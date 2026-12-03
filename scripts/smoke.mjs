@@ -40,6 +40,7 @@ write(
     '',
   ].join('\n'),
 );
+write('docs/alt.md', '# Alt\n');
 git('init', '-q', '-b', 'main');
 git('config', 'user.name', 'Testperson');
 git('config', 'user.email', 'test@example.invalid');
@@ -63,6 +64,7 @@ git('add', '.');
 git('commit', '-q', '-m', 'Experiment angefangen');
 git('checkout', '-q', 'main');
 write('neu.txt', 'hallo\n');
+rmSync(join(project, 'docs', 'alt.md'));
 
 // ---------------------------------------------------------------- App starten
 const exe = join(root, 'node_modules', 'electron', 'dist', 'electron.exe');
@@ -246,6 +248,37 @@ try {
   check((await copyButton.textContent())?.includes('2 Kommentare') ?? false, 'Kopierknopf zählt die Kommentare');
   const commentsPrompt = await copiedBy(copyButton, 'Bitte arbeite');
   check(commentsPrompt.includes('<!-- @ai … -->') && commentsPrompt.includes(join('docs', 'plan.md')), 'Prompt für Kommentare kopiert: ' + commentsPrompt);
+
+  // Nicht committete Änderungen im Dateibaum: Buchstabe an Dateien, Punkt am Ordner, Gelöschtes durchgestrichen
+  const treeGit = () =>
+    page.evaluate(() =>
+      Object.fromEntries(
+        [...document.querySelectorAll('.tree-row')].map((r) => [
+          r.querySelector('.tree-name')?.textContent,
+          (r.classList.contains('ghost') ? '~' : '') + (r.querySelector('.tree-git, .tree-git-dot')?.textContent?.trim() ?? ''),
+        ]),
+      ),
+    );
+  await page
+    .waitForFunction(() => [...document.querySelectorAll('.tree-row')].some((r) => r.textContent?.includes('plan.md') && r.querySelector('.tree-git')), null, { timeout: 8000 })
+    .catch(() => {});
+  const marks = await treeGit();
+  check(
+    marks['plan.md'] === 'M' && marks['neu.txt'] === 'N' && marks['alt.md'] === '~D' && marks['docs'] === '●' && marks['package.json'] === '',
+    'Änderungen im Dateibaum markiert: ' + JSON.stringify(marks),
+  );
+  // Eine Datei, die ein Agent anlegt, taucht ohne Neuladen auf
+  write('agent.txt', 'vom Agenten\n');
+  const appeared = await page
+    .waitForFunction(() => [...document.querySelectorAll('.tree-row')].some((r) => r.textContent?.includes('agent.txt') && r.querySelector('.tree-git')?.textContent === 'N'), null, {
+      timeout: 10000,
+    })
+    .then(
+      () => true,
+      () => false,
+    );
+  check(appeared, 'Neue Datei erscheint von selbst im Dateibaum');
+  await page.screenshot({ path: join(outDir, '2-dateibaum-git.png') });
 
   // Git-Seitenleiste
   await page.click('.rail-btn:has-text("Git")');

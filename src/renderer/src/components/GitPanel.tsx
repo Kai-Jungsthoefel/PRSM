@@ -1,31 +1,12 @@
 import { useMemo } from 'preact/hooks';
-import type { GitFile, Project } from '../../../shared/types';
+import type { Project } from '../../../shared/types';
 import { api } from '../api';
 import { buildGraph, relativeTime } from '../gitGraph';
 import { joinPath } from '../paths';
 import { copyPrompt, openDiff, openFile, openHistory, showMenu, type Workspace } from '../store';
-import { GraphCell, RefBadges } from './GitParts';
+import { GraphCell, RefBadges, statusLetter } from './GitParts';
 import { useGitData } from './HistoryView';
 import { IconArrowDown, IconArrowUp, IconBranch, IconCopy, IconHistory, IconRefresh } from './icons';
-
-function statusLetter(f: GitFile): { letter: string; cls: string; label: string } {
-  if (f.index === '?' && f.work === '?') return { letter: 'N', cls: 'added', label: 'neu (noch nicht in Git)' };
-  const c = f.index !== ' ' ? f.index : f.work;
-  switch (c) {
-    case 'M':
-      return { letter: 'M', cls: 'modified', label: 'geändert' };
-    case 'A':
-      return { letter: 'A', cls: 'added', label: 'hinzugefügt' };
-    case 'D':
-      return { letter: 'D', cls: 'deleted', label: 'gelöscht' };
-    case 'R':
-      return { letter: 'R', cls: 'renamed', label: 'umbenannt' };
-    case 'U':
-      return { letter: '!', cls: 'deleted', label: 'Konflikt' };
-    default:
-      return { letter: c, cls: '', label: c };
-  }
-}
 
 export function GitPanel({ project, ws, visible }: { project: Project; ws: Workspace; visible: boolean }) {
   const { status, commits, refresh } = useGitData(project.path, visible, ws.gitTick, 150);

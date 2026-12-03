@@ -23,6 +23,8 @@ Ein Fenster für alle Projekte: Terminals, gemerkte Befehle, Dateien und Git. Je
 - **Git**: Branch, ↑/↓ gegenüber dem Server, geänderte Dateien mit Diff.
   - Der Verlauf ist ein echter Graph: Linien pro Branch, Merge-Punkte, Etiketten für Branch, Server-Branch (☁) und Tag.
   - Der aktuelle Branch leuchtet in der Projektfarbe.
+  - Was nicht committet ist, sieht man wie in VS Code auf einen Blick: Dateien bekommen ihren Git-Buchstaben (N neu, M geändert, A hinzugefügt, R umbenannt, ! Konflikt) und ihre Farbe, Ordner mit Änderungen darin einen farbigen Punkt. Gelöschte Dateien stehen durchgestrichen mit D an ihrem alten Platz, ein Klick zeigt die Änderung.
+  - Der Baum fragt alle 3 Sekunden den Git-Status ab. Legt ein Agent Dateien an oder löscht sie, erscheint das ohne Neuladen.
   - Der große Verlauf (Uhr-Symbol) öffnet sich als Tab. Er enthält Filter, Avatare und Commit-Details mit den geänderten Dateien und ihrem Diff. Nicht committete Änderungen stehen oben.
 
 ## Starten

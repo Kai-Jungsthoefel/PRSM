@@ -26,7 +26,7 @@ npm run typecheck  # nur die Typprüfung
 - `src/main/`: Electron-Hauptprozess
   - `index.ts`: Fenster, alle IPC-Handler (`registerIpc`), Explorer-Menü und Verknüpfungen
   - `store.ts`: Projektliste in `%APPDATA%\prsm\prsm-state.json`; `normalizePath` macht aus Windows-Kurznamen (`C:\Users\ABCDEF~1\…`) lange Pfade
-  - `pty.ts`: Terminals über node-pty/ConPTY. Der PowerShell-Prompt meldet per OSC 7777 den letzten Befehl, ob er erfolgreich war, und den Ordner; beim Enter meldet die Shell die genaue Eingabezeile (`run`).
+  - `pty.ts`: Terminals über node-pty/ConPTY. Der PowerShell-Prompt meldet per OSC 7777 den letzten Befehl, ob er erfolgreich war, und den Ordner; beim Enter meldet die Shell die genaue Eingabezeile (`run`). Die Umgebung der Terminals baut `shellEnv.ts`: ohne `NODE_ENV`, `npm_*`, `INIT_CWD` und die PATH-Einträge von `npm start`, außer der Nutzer hat sie dauerhaft gesetzt.
   - `session.ts`: Arbeitsstand in `%APPDATA%\prsm\prsm-session.json` und die Rückfrage vor dem Schließen (`guardClose`). Aufgeräumt wird erst in `will-quit`, nicht in `before-quit`: Bis dahin kann der Nutzer das Schließen noch abbrechen.
   - `files.ts`: Dateibaum, Lesen und Schreiben, Dateibeobachter, eingefügte Bilder
   - `stt.ts` und `stt-worker.ts`: Spracheingabe mit Parakeet über `@fugood/whisper.node`. `stt.ts` lädt das Modell (feste Prüfsumme) und startet `stt-worker.ts` als eigenen `utilityProcess`: Vulkan, auf dem Mac Metal, sonst CPU; nach einem Vulkan-Absturz dauerhaft CPU. `PRSM_STT_VARIANT=default` erzwingt die CPU, `PRSM_STT_DIR` einen anderen Modellordner.

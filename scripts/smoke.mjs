@@ -4,7 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron } from 'playwright-core';
 
@@ -84,10 +84,14 @@ rmSync(join(project, 'docs', 'alt.md'));
 
 // ---------------------------------------------------------------- App starten
 const exe = join(root, 'node_modules', 'electron', 'dist', 'electron.exe');
+// So, als wäre PRSM mit `npm start` gestartet: Diese Spuren dürfen in den Terminals nicht ankommen
+const pathKey = Object.keys(process.env).find((k) => k.toLowerCase() === 'path') ?? 'PATH';
+const npmBin = join(root, 'node_modules', '.bin');
+const npmStartEnv = { NODE_ENV: 'production', npm_lifecycle_event: 'start', INIT_CWD: root, [pathKey]: npmBin + delimiter + process.env[pathKey] };
 const app = await electron.launch({
   executablePath: exe,
   args: [root, project],
-  env: { ...process.env, PRSM_USER_DATA: join(work, 'userdata') },
+  env: { ...process.env, ...npmStartEnv, PRSM_USER_DATA: join(work, 'userdata') },
 });
 
 let failed = false;
@@ -148,6 +152,21 @@ try {
   check(true, 'Terminal zeigt PowerShell-Prompt');
 
   await page.click('.terminal-pane');
+
+  // Das Terminal erbt nichts von `npm start`: kein NODE_ENV (sonst lässt npm install die devDependencies weg),
+  // keine npm-Variablen, kein node_modules\.bin von PRSM im PATH.
+  // Vor dem hallo-Befehl: Der Verlauf muss mit dem hallo-Befehl oben stehen, die folgenden Schritte merken ihn sich.
+  await page.keyboard.type(
+    `Write-Output ("umgebung:" + [string]$env:NODE_ENV + "|" + [string]$env:npm_lifecycle_event + "|" + [string]$env:INIT_CWD + "|" + @($env:Path -split ';' | Where-Object { $_ -eq '${npmBin}' }).Count + ":ende")`,
+  );
+  await page.keyboard.press('Enter');
+  // die Ausgabezeile, nicht der eingetippte Befehl (dort folgt auf „umgebung:“ ein Anführungszeichen)
+  const envLine = await page
+    .waitForFunction((sel) => /umgebung:([^"]*?):ende/.exec(document.querySelector(sel)?.textContent ?? '')?.[1] ?? null, visiblePage, { timeout: 10000 })
+    .then((h) => h.jsonValue())
+    .catch(() => null);
+  check(envLine === '|||0', 'Terminal erbt nichts von npm start (NODE_ENV|npm_lifecycle_event|INIT_CWD|PATH): ' + JSON.stringify(envLine));
+
   await page.keyboard.type('Write-Output "hallo-prsm-$(1+1)"');
   await page.keyboard.press('Enter');
   await waitVisibleText('hallo-prsm-2', 10000);

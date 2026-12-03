@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import * as nodePty from 'node-pty';
 import type { WebContents } from 'electron';
 import type { PtyCreateOptions } from '../shared/types';
+import { terminalEnv } from './shellEnv';
 
 /**
  * Wird beim Start jeder PowerShell ausgeführt. Der Prompt meldet über unsichtbare
@@ -97,9 +98,8 @@ export class PtyManager {
   create(opts: PtyCreateOptions): void {
     if (this.terms.has(opts.id)) return;
     const cwd = existsSync(opts.cwd) ? opts.cwd : (process.env.USERPROFILE ?? 'C:\\');
-    const env = { ...process.env, PRSM: '1', TERM_PROGRAM: 'prsm' } as Record<string, string>;
-    delete env.ELECTRON_RUN_AS_NODE;
-    delete env.ELECTRON_RENDERER_URL;
+    // ohne die Spuren von `npm start` (NODE_ENV, npm_*, PATH mit node_modules\.bin)
+    const env: Record<string, string> = { ...terminalEnv(process.env), PRSM: '1', TERM_PROGRAM: 'prsm' };
     if (opts.restore) {
       const file = join(tmpdir(), `prsm-restore-${process.pid}-${opts.id.replace(/[^\w-]/g, '')}.txt`);
       try {

@@ -100,7 +100,7 @@ export interface PtyCreateOptions {
 
 export type ProjectPatch = Partial<Pick<Project, 'name' | 'color' | 'pinned'>>;
 
-export interface CockpitApi {
+export interface PrsmApi {
   getProjects(): Promise<Project[]>;
   onProjectsChanged(cb: (projects: Project[]) => void): () => void;
   addProject(path: string): Promise<Project | null>;

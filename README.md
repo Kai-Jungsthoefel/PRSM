@@ -1,4 +1,6 @@
-# Cockpit
+# PRSM
+
+**P**rojects · **R**epos · **S**hells · **M**arkdown. Gesprochen wie „Prism“: Ein Prisma fächert einen Lichtstrahl in Farben auf, PRSM fächert ein Fenster in deine Projekte auf.
 
 Ein Fenster für alle Projekte: Terminals, gemerkte Befehle, Dateien und Git. Jedes Projekt hat seine eigene Farbe.
 
@@ -30,10 +32,10 @@ npm run build
 npm start
 ```
 
-Danach im Cockpit über ⚙ (unten links):
+Danach in PRSM über ⚙ (unten links):
 
-- **Verknüpfungen anlegen**: Startmenü und Desktop. Zum Anheften an die Taskleiste: Startmenü → Cockpit → An Taskleiste anheften.
-- **Explorer-Rechtsklick einrichten**: „In Cockpit öffnen“ auf jedem Ordner. Unter Windows 11 steht es unter „Weitere Optionen anzeigen“. Ist Cockpit schon offen, wird der Ordner dort als Projekt geöffnet.
+- **Verknüpfungen anlegen**: Startmenü und Desktop. Zum Anheften an die Taskleiste: Startmenü → PRSM → An Taskleiste anheften.
+- **Explorer-Rechtsklick einrichten**: „In PRSM öffnen“ auf jedem Ordner. Unter Windows 11 steht es unter „Weitere Optionen anzeigen“. Ist PRSM schon offen, wird der Ordner dort als Projekt geöffnet.
 
 Ordner lassen sich auch einfach aus dem Explorer auf das Fenster ziehen.
 
@@ -48,12 +50,12 @@ npm test           # Typprüfung, Markdown-Tests, Build und Rauchtest mit Screen
 
 Aufbau:
 
-- `src/main`: Electron-Hauptprozess: Fenster, Projektliste (`%APPDATA%\cockpit\cockpit-state.json`), Terminals über node-pty/ConPTY, Dateien, Git.
+- `src/main`: Electron-Hauptprozess: Fenster, Projektliste (`%APPDATA%\prsm\prsm-state.json`; eine Liste aus der Zeit als „Cockpit“ wird beim ersten Start übernommen), Terminals über node-pty/ConPTY, Dateien, Git.
 - `src/main/pty.ts`: Die PowerShell-Integration. Der Prompt meldet über unsichtbare OSC-Sequenzen (7777) den letzten Befehl, ob er erfolgreich war, und den aktuellen Ordner. Dein eigener Prompt aus `$PROFILE` bleibt erhalten.
-- `src/preload`: die schmale, typisierte Brücke (`window.cockpit`).
+- `src/preload`: die schmale, typisierte Brücke (`window.prsm`).
 - `src/renderer`: Oberfläche (Preact, xterm.js, marked und DOMPurify).
 
 Hinweise:
 
 - npm führt auf diesem Rechner die Install-Skripte von Paketen nicht aus. `scripts/fetch-electron.mjs` lädt Electron deshalb selbst nach.
-- Es läuft immer nur eine Cockpit-Instanz. Ein zweiter Start reicht den Ordner an das offene Fenster weiter.
+- Es läuft immer nur eine PRSM-Instanz. Ein zweiter Start reicht den Ordner an das offene Fenster weiter.

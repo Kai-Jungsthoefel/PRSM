@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
-import type { CockpitApi } from '../shared/types';
+import type { PrsmApi } from '../shared/types';
 
 function listen<T extends unknown[]>(channel: string, cb: (...args: T) => void): () => void {
   const handler = (_e: IpcRendererEvent, ...args: unknown[]): void => cb(...(args as T));
@@ -7,7 +7,7 @@ function listen<T extends unknown[]>(channel: string, cb: (...args: T) => void):
   return () => ipcRenderer.removeListener(channel, handler);
 }
 
-const api: CockpitApi = {
+const api: PrsmApi = {
   getProjects: () => ipcRenderer.invoke('projects:get'),
   onProjectsChanged: (cb) => listen('projects:changed', cb),
   addProject: (path) => ipcRenderer.invoke('projects:add', path),
@@ -56,4 +56,4 @@ const api: CockpitApi = {
   setTitleBarColor: (background, symbols) => ipcRenderer.send('window:titlebar', background, symbols),
 };
 
-contextBridge.exposeInMainWorld('cockpit', api);
+contextBridge.exposeInMainWorld('prsm', api);

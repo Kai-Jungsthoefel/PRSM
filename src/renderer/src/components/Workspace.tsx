@@ -44,7 +44,7 @@ const PANELS: { kind: PanelKind; label: string }[] = [
   { kind: 'git', label: 'Git' },
 ];
 
-const DRAG_TYPE = 'text/x-cockpit';
+const DRAG_TYPE = 'text/x-prsm';
 
 /** Werkzeugknöpfe sollen den Tastaturfokus nicht vom Terminal wegnehmen. */
 const noFocus = (e: MouseEvent): void => e.preventDefault();

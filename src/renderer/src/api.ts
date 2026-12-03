@@ -1,9 +1,9 @@
-import type { CockpitApi } from '../../shared/types';
+import type { PrsmApi } from '../../shared/types';
 
 declare global {
   interface Window {
-    cockpit: CockpitApi;
+    prsm: PrsmApi;
   }
 }
 
-export const api: CockpitApi = window.cockpit;
+export const api: PrsmApi = window.prsm;

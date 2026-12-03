@@ -98,7 +98,7 @@ export function App() {
       onDrop={onDrop}
     >
       <header class="titlebar">
-        <span class="titlebar-logo">◧ Cockpit</span>
+        <span class="titlebar-logo">◧ PRSM</span>
         {project && (
           <>
             <span class="titlebar-project">{project.name}</span>

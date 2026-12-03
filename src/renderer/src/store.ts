@@ -195,7 +195,7 @@ export function activateProject(id: string): void {
     openTerminal(id);
   }
   void api.touchProject(id);
-  document.title = `${project.name} – Cockpit`;
+  document.title = `${project.name} – PRSM`;
   notify();
   focusActive();
 }
@@ -214,7 +214,7 @@ export function closeProject(id: string): void {
     const next = state.openOrder[state.openOrder.length - 1];
     state.activeProjectId = null;
     if (next) activateProject(next);
-    else document.title = 'Cockpit';
+    else document.title = 'PRSM';
   }
   notify();
 }

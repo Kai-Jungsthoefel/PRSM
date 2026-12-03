@@ -56,7 +56,7 @@ function settingsMenu(x: number, y: number): void {
   showMenu(x, y, [
     {
       label: 'Explorer-Rechtsklick einrichten',
-      hint: '„In Cockpit öffnen“',
+      hint: '„In PRSM öffnen“',
       action: () => {
         api.setupExplorerMenu().then(showToast, (e: Error) => showToast('Fehlgeschlagen: ' + e.message));
       },

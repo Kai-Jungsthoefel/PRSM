@@ -20,11 +20,12 @@ import { gitCommitDetails, gitCommitFileDiff, gitDiff, gitLog, gitShow, gitStatu
 import { PtyManager } from './pty';
 import { normalizePath, Store } from './store';
 
-const APP_ID = 'dev.cockpit.app';
+const APP_ID = 'dev.prsm.app';
 const TITLEBAR_HEIGHT = 36;
 
 // Für Tests: eigener Datenordner, damit die echte Projektliste unberührt bleibt
-if (process.env.COCKPIT_USER_DATA) app.setPath('userData', process.env.COCKPIT_USER_DATA);
+const testUserData = process.env.PRSM_USER_DATA;
+if (testUserData) app.setPath('userData', testUserData);
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'ckfile', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
@@ -89,7 +90,7 @@ function createWindow(): void {
     minWidth: 800,
     minHeight: 500,
     show: false,
-    title: 'Cockpit',
+    title: 'PRSM',
     backgroundColor: '#15171c',
     icon: existsSync(iconPath()) ? iconPath() : undefined,
     autoHideMenuBar: true,
@@ -163,29 +164,29 @@ async function setupExplorerMenu(): Promise<string> {
   const exe = process.execPath;
   const appPath = app.getAppPath();
   const icon = existsSync(iconPath()) ? iconPath() : exe;
-  for (const base of ['HKCU\\Software\\Classes\\Directory\\shell\\Cockpit', 'HKCU\\Software\\Classes\\Directory\\Background\\shell\\Cockpit']) {
-    await regAdd(base, null, 'In Cockpit öffnen');
+  for (const base of ['HKCU\\Software\\Classes\\Directory\\shell\\PRSM', 'HKCU\\Software\\Classes\\Directory\\Background\\shell\\PRSM']) {
+    await regAdd(base, null, 'In PRSM öffnen');
     await regAdd(base, 'Icon', icon);
     await regAdd(base + '\\command', null, `"${exe}" "${appPath}" "%V"`);
   }
-  return 'Rechtsklick auf einen Ordner (oder in einen Ordner) → „Weitere Optionen anzeigen“ → „In Cockpit öffnen“.';
+  return 'Rechtsklick auf einen Ordner (oder in einen Ordner) → „Weitere Optionen anzeigen“ → „In PRSM öffnen“.';
 }
 
 function setupShortcuts(): string {
   const options = {
     target: process.execPath,
     args: `"${app.getAppPath()}"`,
-    description: 'Cockpit – Terminals, Befehle, Dateien und Git pro Projekt',
+    description: 'PRSM – Terminals, Befehle, Dateien und Git pro Projekt',
     icon: existsSync(iconPath()) ? iconPath() : process.execPath,
     iconIndex: 0,
     appUserModelId: APP_ID,
   };
   const places = [
-    join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Cockpit.lnk'),
-    join(app.getPath('desktop'), 'Cockpit.lnk'),
+    join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'PRSM.lnk'),
+    join(app.getPath('desktop'), 'PRSM.lnk'),
   ];
   for (const place of places) shell.writeShortcutLink(place, 'create', options);
-  return 'Verknüpfungen im Startmenü und auf dem Desktop angelegt. Zum Anheften: Startmenü → Cockpit → An Taskleiste anheften.';
+  return 'Verknüpfungen im Startmenü und auf dem Desktop angelegt. Zum Anheften: Startmenü → PRSM → An Taskleiste anheften.';
 }
 
 function registerIpc(): void {
@@ -267,7 +268,7 @@ app.on('second-instance', (_event, argv) => {
 });
 
 void app.whenReady().then(() => {
-  store = new Store();
+  store = new Store(testUserData ? undefined : join(app.getPath('appData'), 'cockpit', 'cockpit-state.json'));
   store.onChange((projects) => target()?.send('projects:changed', projects));
 
   // Lokale Bilder in Markdown-Dateien: ckfile://local/C:/pfad/bild.png

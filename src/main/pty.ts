@@ -69,7 +69,7 @@ export class PtyManager {
   create(opts: PtyCreateOptions): void {
     if (this.terms.has(opts.id)) return;
     const cwd = existsSync(opts.cwd) ? opts.cwd : (process.env.USERPROFILE ?? 'C:\\');
-    const env = { ...process.env, COCKPIT: '1', TERM_PROGRAM: 'cockpit' } as Record<string, string>;
+    const env = { ...process.env, PRSM: '1', TERM_PROGRAM: 'prsm' } as Record<string, string>;
     delete env.ELECTRON_RUN_AS_NODE;
     delete env.ELECTRON_RENDERER_URL;
     const term = nodePty.spawn(findShell(), ['-NoLogo', '-NoExit', '-EncodedCommand', encodedIntegration], {

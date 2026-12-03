@@ -53,13 +53,19 @@ export class Store {
   private readonly file: string;
   private readonly listeners = new Set<(projects: Project[]) => void>();
 
-  constructor() {
-    this.file = join(app.getPath('userData'), 'cockpit-state.json');
-    try {
-      const raw = JSON.parse(readFileSync(this.file, 'utf8')) as StoredState;
-      if (raw && Array.isArray(raw.projects)) this.state = raw;
-    } catch {
-      // erster Start oder kaputte Datei: leer beginnen
+  /** legacyFile: Projektliste aus der Zeit, als PRSM noch „Cockpit“ hieß. Wird gelesen, solange es keine eigene gibt. */
+  constructor(legacyFile?: string) {
+    this.file = join(app.getPath('userData'), 'prsm-state.json');
+    for (const file of legacyFile ? [this.file, legacyFile] : [this.file]) {
+      try {
+        const raw = JSON.parse(readFileSync(file, 'utf8')) as StoredState;
+        if (raw && Array.isArray(raw.projects)) {
+          this.state = raw;
+          break;
+        }
+      } catch {
+        // erster Start oder kaputte Datei: weiter mit der nächsten, sonst leer beginnen
+      }
     }
   }
 

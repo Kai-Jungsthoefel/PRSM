@@ -1,8 +1,8 @@
 {
-  "name": "cockpit",
+  "name": "prsm",
   "version": "0.1.0",
   "private": true,
-  "description": "Projekt-Cockpit: Terminals, gemerkte Befehle, Dateien und Git pro Projekt in einem Fenster.",
+  "description": "PRSM (Projects, Repos, Shells, Markdown): Terminals, gemerkte Befehle, Dateien und Git pro Projekt in einem Fenster.",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",

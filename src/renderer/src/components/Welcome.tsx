@@ -5,7 +5,7 @@ export function Welcome() {
   return (
     <div class="welcome">
       <div class="welcome-card">
-        <h1>◧ Cockpit</h1>
+        <h1>◧ PRSM</h1>
         <p>Ein Fenster für alle Projekte: Terminals, gemerkte Befehle, Dateien und Git – jedes Projekt in seiner eigenen Farbe.</p>
         <button class="btn primary big" onClick={() => void addProjectFromPicker()}>
           Projektordner öffnen

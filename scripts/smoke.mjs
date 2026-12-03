@@ -13,7 +13,7 @@ const outDir = resolve(process.argv[2] ?? join(root, 'out', 'smoke'));
 mkdirSync(outDir, { recursive: true });
 
 // ---------------------------------------------------------------- Testprojekt mit Git-Geschichte
-const work = mkdtempSync(join(tmpdir(), 'cockpit-smoke-'));
+const work = mkdtempSync(join(tmpdir(), 'prsm-smoke-'));
 const project = join(work, 'Beispielprojekt');
 mkdirSync(join(project, 'docs'), { recursive: true });
 const write = (file, text) => writeFileSync(join(project, file), text);
@@ -69,7 +69,7 @@ const exe = join(root, 'node_modules', 'electron', 'dist', 'electron.exe');
 const app = await electron.launch({
   executablePath: exe,
   args: [root, project],
-  env: { ...process.env, COCKPIT_USER_DATA: join(work, 'userdata') },
+  env: { ...process.env, PRSM_USER_DATA: join(work, 'userdata') },
 });
 
 let failed = false;
@@ -95,14 +95,14 @@ try {
   check(true, 'Terminal zeigt PowerShell-Prompt');
 
   await page.click('.terminal-pane');
-  await page.keyboard.type('Write-Output "hallo-cockpit-$(1+1)"');
+  await page.keyboard.type('Write-Output "hallo-prsm-$(1+1)"');
   await page.keyboard.press('Enter');
-  await waitVisibleText('hallo-cockpit-2', 10000);
+  await waitVisibleText('hallo-prsm-2', 10000);
   check(true, 'Befehl läuft im Terminal');
 
   await page.waitForSelector('.cmd.history', { timeout: 8000 }).catch(() => {});
   const history = await page.locator('.cmd.history .cmd-line').allTextContents();
-  check(history.some((h) => h.includes('hallo-cockpit')), 'Befehl erscheint im Verlauf: ' + JSON.stringify(history));
+  check(history.some((h) => h.includes('hallo-prsm')), 'Befehl erscheint im Verlauf: ' + JSON.stringify(history));
   const scripts = await page.locator('.cmd .cmd-name').allTextContents();
   check(scripts.includes('dev') && scripts.includes('test'), 'package.json-Skripte erkannt');
 
@@ -115,7 +115,7 @@ try {
   check((await page.locator('.cmd.saved .cmd-name').first().textContent()) === 'Begrüßung', 'Befehl gemerkt');
   await page.locator('.cmd.saved .cmd-run').first().click();
   await page.waitForFunction(() => document.querySelectorAll('.tab').length === 2, null, { timeout: 5000 });
-  await waitVisibleText('hallo-cockpit-2');
+  await waitVisibleText('hallo-prsm-2');
   check((await page.locator('.tab.active .tab-title').textContent()) === 'Begrüßung', 'Gemerkter Befehl läuft in eigenem Tab');
 
   // Tab per Doppelklick umbenennen

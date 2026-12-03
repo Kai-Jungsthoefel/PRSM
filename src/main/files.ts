@@ -1,11 +1,49 @@
 import { watch, type FSWatcher } from 'node:fs';
-import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { WebContents } from 'electron';
 import type { DirEntry, FileContent } from '../shared/types';
+import { normalizePath } from './store';
 
 const MAX_TEXT_SIZE = 2 * 1024 * 1024;
 const HIDDEN = new Set(['.git']);
+
+const PASTE_DIR = join(normalizePath(tmpdir()), 'prsm-bilder');
+const PASTE_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Legt ein eingefügtes Bild (z. B. vom Snipping Tool) als PNG ab und gibt den Pfad zurück.
+ * Claude Code macht aus einem eingefügten Bildpfad ein angehängtes Bild. Bilder älter als eine Woche werden aufgeräumt.
+ */
+export async function savePastedImage(png: Buffer): Promise<string> {
+  await mkdir(PASTE_DIR, { recursive: true });
+  await pruneOldImages();
+  const d = new Date();
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
+  for (let i = 1; ; i++) {
+    const file = join(PASTE_DIR, `bild-${stamp}${i > 1 ? '-' + i : ''}.png`);
+    try {
+      await writeFile(file, png, { flag: 'wx' });
+      return file;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    }
+  }
+}
+
+async function pruneOldImages(): Promise<void> {
+  const cutoff = Date.now() - PASTE_KEEP_MS;
+  for (const name of await readdir(PASTE_DIR)) {
+    const file = join(PASTE_DIR, name);
+    try {
+      if ((await stat(file)).mtimeMs < cutoff) await rm(file, { force: true });
+    } catch {
+      // schon weg oder gerade gesperrt: beim nächsten Mal
+    }
+  }
+}
 
 export async function listDir(dir: string): Promise<DirEntry[]> {
   const entries = await readdir(dir, { withFileTypes: true });

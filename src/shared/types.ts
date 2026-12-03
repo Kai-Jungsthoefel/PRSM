@@ -142,6 +142,8 @@ export interface PrsmApi {
   gitCommitFileDiff(path: string, hash: string, parent: string, file: GitChangedFile): Promise<string>;
 
   clipboardRead(): Promise<string>;
+  /** Legt ein Bild aus der Zwischenablage als PNG ab und gibt den Pfad zurück; null, wenn keins drin ist. */
+  clipboardImage(): Promise<string | null>;
   clipboardWrite(text: string): void;
   pathForFile(file: File): string;
 

@@ -2,7 +2,7 @@
 // teilt Kacheln, öffnet Markdown, Git und die Suche und legt Screenshots ab.
 //   npm run build && node scripts/smoke.mjs [ausgabeordner]
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -99,6 +99,37 @@ try {
   await page.keyboard.press('Enter');
   await waitVisibleText('hallo-prsm-2', 10000);
   check(true, 'Befehl läuft im Terminal');
+
+  // Bild in der Zwischenablage (z. B. Snipping Tool): Strg+V fügt den Pfad einer PNG-Datei ein.
+  // Die echte Zwischenablage wird danach wiederhergestellt.
+  const savedClipboard = await app.evaluate(async ({ clipboard }) => {
+    const text = await clipboard.readText();
+    let png = null;
+    if (!text && (await clipboard.has('image/png'))) {
+      const item = (await clipboard.read()).find((i) => i.types.includes('image/png'));
+      if (item) png = Buffer.from(await (await item.getType('image/png')).arrayBuffer()).toString('base64');
+    }
+    return { text, png };
+  });
+  try {
+    await app.evaluate(async ({ clipboard, ClipboardItem, nativeImage }) => {
+      const png = nativeImage.createFromBitmap(Buffer.alloc(8 * 8 * 4, 200), { width: 8, height: 8 }).toPNG();
+      await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
+    });
+    await page.keyboard.press('Control+V');
+    await waitVisibleText('.png', 5000).catch(() => {});
+    const pasted = (await visibleText()).match(/[A-Za-z]:\\[^"\s]*?prsm-bilder\\bild-[\d_-]+\.png/)?.[0];
+    check(!!pasted && existsSync(pasted), 'Bild aus der Zwischenablage als Pfad eingefügt: ' + pasted);
+    await page.keyboard.press('Escape');
+  } finally {
+    await app.evaluate(async ({ clipboard, ClipboardItem }, saved) => {
+      if (saved.text) await clipboard.writeText(saved.text);
+      else if (saved.png) {
+        const blob = new Blob([Buffer.from(saved.png, 'base64')], { type: 'image/png' });
+        await clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      } else clipboard.clear();
+    }, savedClipboard);
+  }
 
   await page.waitForSelector('.cmd.history', { timeout: 8000 }).catch(() => {});
   const history = await page.locator('.cmd.history .cmd-line').allTextContents();

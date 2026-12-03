@@ -8,6 +8,7 @@ Ein Fenster für alle Projekte: Terminals, gemerkte Befehle, Dateien und Git. Je
 
 - **Projekte**: Die Liste links zeigt unter „Offen“ die Projekte dieser Sitzung (Strg+1 … 9 wechselt) und unter „Zuletzt“ alle anderen. Titelleiste und Akzente nehmen die Farbe des aktiven Projekts an. Rechtsklick auf ein Projekt: umbenennen, Farbe, anheften, schließen.
 - **Terminals im Fenster**: PowerShell-Tabs pro Projekt. Ein Tab zeigt an, ob gerade etwas läuft (grüner Puls) und ob Claude läuft (✳).
+- **Bilder einfügen**: Liegt ein Screenshot in der Zwischenablage (z. B. vom Snipping Tool), legt Strg+V ihn als PNG unter `%TEMP%\prsm-bilder` ab und fügt den Pfad ein. Claude hängt das Bild dann an. Die Bilder werden nach einer Woche aufgeräumt.
 - **Kacheln**: Ein Tab kann mehrere Terminals, Dateien oder den Git-Verlauf nebeneinander oder untereinander zeigen.
   - Strg+Umschalt+D teilt nach rechts, Strg+Umschalt+U nach unten. Dasselbe geht über die Knöpfe rechts in der Tableiste.
   - Einen Tab auf eine Kachel ziehen: Er dockt links, rechts, oben oder unten an. Verweilt man beim Ziehen kurz über einem anderen Tab, öffnet sich dieser.

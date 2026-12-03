@@ -15,7 +15,7 @@ import {
   type WebContents,
 } from 'electron';
 import type { GitChangedFile, PtyCreateOptions, ProjectPatch, SavedCommand } from '../shared/types';
-import { FileWatcher, listDir, packageScripts, readTextFile, writeTextFile } from './files';
+import { FileWatcher, listDir, packageScripts, readTextFile, savePastedImage, writeTextFile } from './files';
 import { gitCommitDetails, gitCommitFileDiff, gitDiff, gitLog, gitShow, gitStatus } from './git';
 import { PtyManager } from './pty';
 import { normalizePath, Store } from './store';
@@ -248,6 +248,15 @@ function registerIpc(): void {
   );
 
   ipcMain.handle('clipboard:read', () => clipboard.readText());
+  ipcMain.handle('clipboard:image', async () => {
+    if (!(await clipboard.has('image/png'))) return null;
+    for (const item of await clipboard.read()) {
+      if (!item.types.includes('image/png')) continue;
+      const blob = await item.getType('image/png');
+      return savePastedImage(Buffer.from(await blob.arrayBuffer()));
+    }
+    return null;
+  });
   ipcMain.on('clipboard:write', (_e, text: string) => clipboard.writeText(text));
 
   ipcMain.handle('setup:explorer', () => setupExplorerMenu());

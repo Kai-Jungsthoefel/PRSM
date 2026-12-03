@@ -316,6 +316,12 @@ export class TerminalSession {
 
   private async pasteFromClipboard(): Promise<void> {
     const text = await api.clipboardRead();
-    if (text) this.term.paste(text);
+    if (text) {
+      this.term.paste(text);
+      return;
+    }
+    // Kein Text, aber ein Bild (z. B. Screenshot): als Datei ablegen und den Pfad einfügen
+    const path = await api.clipboardImage();
+    if (path) this.term.paste(/\s/.test(path) ? `"${path}"` : path);
   }
 }

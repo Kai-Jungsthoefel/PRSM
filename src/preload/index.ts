@@ -48,6 +48,7 @@ const api: PrsmApi = {
   gitCommitFileDiff: (path, hash, parent, file) => ipcRenderer.invoke('git:commit-file-diff', path, hash, parent, file),
 
   clipboardRead: () => ipcRenderer.invoke('clipboard:read'),
+  clipboardImage: () => ipcRenderer.invoke('clipboard:image'),
   clipboardWrite: (text) => ipcRenderer.send('clipboard:write', text),
   pathForFile: (file) => webUtils.getPathForFile(file),
 

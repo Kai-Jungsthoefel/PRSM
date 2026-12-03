@@ -1,0 +1,292 @@
+import { execFile } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  ipcMain,
+  net,
+  protocol,
+  screen,
+  shell,
+  type WebContents,
+} from 'electron';
+import type { GitChangedFile, PtyCreateOptions, ProjectPatch, SavedCommand } from '../shared/types';
+import { FileWatcher, listDir, packageScripts, readTextFile, writeTextFile } from './files';
+import { gitCommitDetails, gitCommitFileDiff, gitDiff, gitLog, gitShow, gitStatus } from './git';
+import { PtyManager } from './pty';
+import { normalizePath, Store } from './store';
+
+const APP_ID = 'dev.cockpit.app';
+const TITLEBAR_HEIGHT = 36;
+
+// Für Tests: eigener Datenordner, damit die echte Projektliste unberührt bleibt
+if (process.env.COCKPIT_USER_DATA) app.setPath('userData', process.env.COCKPIT_USER_DATA);
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'ckfile', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+]);
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+  process.exit(0);
+}
+
+app.setAppUserModelId(APP_ID);
+
+let mainWindow: BrowserWindow | null = null;
+let store: Store;
+let pendingOpen: string | null = null;
+
+const target = (): WebContents | null => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null);
+const ptys = new PtyManager(target);
+const watcher = new FileWatcher(target);
+
+function iconPath(): string {
+  return join(app.getAppPath(), 'resources', 'icon.ico');
+}
+
+/** Sucht in den Startargumenten nach einem Ordner, der als Projekt geöffnet werden soll. */
+function folderFromArgs(argv: string[]): string | null {
+  const appPath = normalizePath(app.getAppPath()).toLowerCase();
+  for (let i = argv.length - 1; i >= 1; i--) {
+    const arg = argv[i]!;
+    if (arg.startsWith('-')) continue;
+    try {
+      const full = normalizePath(arg);
+      if (full.toLowerCase() === appPath) continue;
+      if (existsSync(full) && statSync(full).isDirectory()) return full;
+    } catch {
+      // kein Pfad
+    }
+  }
+  return null;
+}
+
+function openFolder(folder: string): void {
+  const project = store.addProject(folder);
+  const wc = target();
+  if (wc && !wc.isLoading()) wc.send('open-project', project.id);
+  else pendingOpen = project.id;
+}
+
+function createWindow(): void {
+  const saved = store.windowBounds;
+  let bounds: { x?: number; y?: number; width: number; height: number } = { width: 1400, height: 900 };
+  if (saved) {
+    const visible = screen.getAllDisplays().some((d) => {
+      const a = d.workArea;
+      return saved.x !== undefined && saved.y !== undefined && saved.x < a.x + a.width && saved.x + 100 > a.x && saved.y >= a.y - 20 && saved.y < a.y + a.height;
+    });
+    bounds = visible ? saved : { width: saved.width, height: saved.height };
+  }
+
+  mainWindow = new BrowserWindow({
+    ...bounds,
+    minWidth: 800,
+    minHeight: 500,
+    show: false,
+    title: 'Cockpit',
+    backgroundColor: '#15171c',
+    icon: existsSync(iconPath()) ? iconPath() : undefined,
+    autoHideMenuBar: true,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#15171c', symbolColor: '#d7dae0', height: TITLEBAR_HEIGHT },
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false,
+    },
+  });
+  mainWindow.setMenu(null);
+  if (saved?.maximized) mainWindow.maximize();
+  mainWindow.once('ready-to-show', () => mainWindow?.show());
+
+  const wc = mainWindow.webContents;
+  wc.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/i.test(url)) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  wc.on('will-navigate', (event, url) => {
+    if (process.env.ELECTRON_RENDERER_URL && url.startsWith(process.env.ELECTRON_RENDERER_URL)) return;
+    event.preventDefault();
+    if (/^https?:/i.test(url)) void shell.openExternal(url);
+  });
+  wc.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return;
+    const devtools = input.key === 'F12' || (input.control && input.shift && input.key.toLowerCase() === 'i');
+    if (devtools) {
+      wc.toggleDevTools();
+      event.preventDefault();
+    } else if (input.control && !input.shift && input.key.toLowerCase() === 'r' && process.env.ELECTRON_RENDERER_URL) {
+      wc.reload();
+      event.preventDefault();
+    }
+  });
+  wc.on('did-finish-load', () => {
+    // Nach einem Neuladen gehören die alten Terminals zu niemandem mehr
+    ptys.killAll();
+    watcher.closeAll();
+  });
+
+  const saveBounds = (): void => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const maximized = mainWindow.isMaximized();
+    const b = mainWindow.getNormalBounds();
+    store.setWindowBounds({ x: b.x, y: b.y, width: b.width, height: b.height, maximized });
+  };
+  mainWindow.on('resize', saveBounds);
+  mainWindow.on('move', saveBounds);
+  mainWindow.on('maximize', saveBounds);
+  mainWindow.on('unmaximize', saveBounds);
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+
+  if (process.env.ELECTRON_RENDERER_URL) void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL);
+  else void mainWindow.loadFile(join(__dirname, '../renderer/index.html'));
+}
+
+function regAdd(key: string, value: string | null, data: string): Promise<void> {
+  const args = ['add', key, ...(value === null ? ['/ve'] : ['/v', value]), '/d', data, '/f'];
+  return new Promise((resolve, reject) => {
+    execFile('reg.exe', args, { windowsHide: true }, (err, _out, stderr) => (err ? reject(new Error(stderr || err.message)) : resolve()));
+  });
+}
+
+async function setupExplorerMenu(): Promise<string> {
+  const exe = process.execPath;
+  const appPath = app.getAppPath();
+  const icon = existsSync(iconPath()) ? iconPath() : exe;
+  for (const base of ['HKCU\\Software\\Classes\\Directory\\shell\\Cockpit', 'HKCU\\Software\\Classes\\Directory\\Background\\shell\\Cockpit']) {
+    await regAdd(base, null, 'In Cockpit öffnen');
+    await regAdd(base, 'Icon', icon);
+    await regAdd(base + '\\command', null, `"${exe}" "${appPath}" "%V"`);
+  }
+  return 'Rechtsklick auf einen Ordner (oder in einen Ordner) → „Weitere Optionen anzeigen“ → „In Cockpit öffnen“.';
+}
+
+function setupShortcuts(): string {
+  const options = {
+    target: process.execPath,
+    args: `"${app.getAppPath()}"`,
+    description: 'Cockpit – Terminals, Befehle, Dateien und Git pro Projekt',
+    icon: existsSync(iconPath()) ? iconPath() : process.execPath,
+    iconIndex: 0,
+    appUserModelId: APP_ID,
+  };
+  const places = [
+    join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Cockpit.lnk'),
+    join(app.getPath('desktop'), 'Cockpit.lnk'),
+  ];
+  for (const place of places) shell.writeShortcutLink(place, 'create', options);
+  return 'Verknüpfungen im Startmenü und auf dem Desktop angelegt. Zum Anheften: Startmenü → Cockpit → An Taskleiste anheften.';
+}
+
+function registerIpc(): void {
+  ipcMain.handle('projects:get', () => store.projects);
+  ipcMain.handle('projects:add', (_e, path: string) => {
+    try {
+      if (!statSync(path).isDirectory()) return null;
+    } catch {
+      return null;
+    }
+    return store.addProject(path);
+  });
+  ipcMain.handle('projects:pick', async () => {
+    const result = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, { title: 'Projektordner wählen', properties: ['openDirectory'] })
+      : await dialog.showOpenDialog({ title: 'Projektordner wählen', properties: ['openDirectory'] });
+    const folder = result.filePaths[0];
+    return result.canceled || !folder ? null : store.addProject(folder);
+  });
+  ipcMain.handle('projects:update', (_e, id: string, patch: ProjectPatch) => store.updateProject(id, patch));
+  ipcMain.handle('projects:touch', (_e, id: string) => store.touchProject(id));
+  ipcMain.handle('projects:remove', (_e, id: string) => store.removeProject(id));
+  ipcMain.handle('commands:save', (_e, projectId: string, cmd: SavedCommand) => store.saveCommand(projectId, cmd));
+  ipcMain.handle('commands:delete', (_e, projectId: string, commandId: string) => store.deleteCommand(projectId, commandId));
+  ipcMain.handle('history:record', (_e, projectId: string, entry: { command: string; cwd: string; ok: boolean }) =>
+    store.recordHistory(projectId, entry),
+  );
+  ipcMain.handle('history:forget', (_e, projectId: string, command: string) => store.forgetHistory(projectId, command));
+  ipcMain.handle('open:take', () => {
+    const id = pendingOpen;
+    pendingOpen = null;
+    return id;
+  });
+
+  ipcMain.handle('pty:create', (_e, opts: PtyCreateOptions) => ptys.create(opts));
+  ipcMain.on('pty:write', (_e, id: string, data: string) => ptys.write(id, data));
+  ipcMain.on('pty:resize', (_e, id: string, cols: number, rows: number) => ptys.resize(id, cols, rows));
+  ipcMain.on('pty:kill', (_e, id: string) => ptys.kill(id));
+
+  ipcMain.handle('fs:list', (_e, dir: string) => listDir(dir));
+  ipcMain.handle('fs:read', (_e, path: string) => readTextFile(path));
+  ipcMain.handle('fs:write', (_e, path: string, text: string) => writeTextFile(path, text));
+  ipcMain.handle('fs:watch', (_e, path: string) => watcher.watch(path));
+  ipcMain.handle('fs:unwatch', (_e, path: string) => watcher.unwatch(path));
+  ipcMain.handle('fs:scripts', (_e, projectPath: string) => packageScripts(projectPath));
+  ipcMain.on('shell:reveal', (_e, path: string) => shell.showItemInFolder(path));
+  ipcMain.on('shell:open', (_e, path: string) => void shell.openPath(path));
+  ipcMain.on('shell:external', (_e, url: string) => {
+    if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url);
+  });
+
+  ipcMain.handle('git:status', (_e, cwd: string) => gitStatus(cwd));
+  ipcMain.handle('git:log', (_e, cwd: string, limit: number) => gitLog(cwd, limit));
+  ipcMain.handle('git:diff', (_e, cwd: string, file: string, untracked: boolean) => gitDiff(cwd, file, untracked));
+  ipcMain.handle('git:show', (_e, cwd: string, hash: string) => gitShow(cwd, hash));
+  ipcMain.handle('git:details', (_e, cwd: string, hash: string) => gitCommitDetails(cwd, hash));
+  ipcMain.handle('git:commit-file-diff', (_e, cwd: string, hash: string, parent: string, file: GitChangedFile) =>
+    gitCommitFileDiff(cwd, hash, parent, file),
+  );
+
+  ipcMain.handle('clipboard:read', () => clipboard.readText());
+  ipcMain.on('clipboard:write', (_e, text: string) => clipboard.writeText(text));
+
+  ipcMain.handle('setup:explorer', () => setupExplorerMenu());
+  ipcMain.handle('setup:shortcuts', () => setupShortcuts());
+  ipcMain.on('window:titlebar', (_e, color: string, symbolColor: string) => {
+    if (!mainWindow || !/^#[0-9a-f]{6}$/i.test(color) || !/^#[0-9a-f]{6}$/i.test(symbolColor)) return;
+    mainWindow.setTitleBarOverlay({ color, symbolColor, height: TITLEBAR_HEIGHT });
+  });
+}
+
+app.on('second-instance', (_event, argv) => {
+  const folder = folderFromArgs(argv);
+  if (folder) openFolder(folder);
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  }
+});
+
+void app.whenReady().then(() => {
+  store = new Store();
+  store.onChange((projects) => target()?.send('projects:changed', projects));
+
+  // Lokale Bilder in Markdown-Dateien: ckfile://local/C:/pfad/bild.png
+  protocol.handle('ckfile', (request) => {
+    const url = new URL(request.url);
+    const filePath = decodeURIComponent(url.pathname.replace(/^\//, ''));
+    return net.fetch(pathToFileURL(filePath).toString());
+  });
+
+  registerIpc();
+  const folder = folderFromArgs(process.argv);
+  if (folder) pendingOpen = store.addProject(folder).id;
+  createWindow();
+});
+
+app.on('before-quit', () => {
+  ptys.killAll();
+  watcher.closeAll();
+  store?.flush();
+});
+
+app.on('window-all-closed', () => app.quit());

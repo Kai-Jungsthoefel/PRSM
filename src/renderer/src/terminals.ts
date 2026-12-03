@@ -1,0 +1,321 @@
+import { FitAddon } from '@xterm/addon-fit';
+import { WebLinksAddon } from '@xterm/addon-web-links';
+import { Terminal, type IMarker } from '@xterm/xterm';
+import '@xterm/xterm/css/xterm.css';
+import { api } from './api';
+import { baseName } from './paths';
+
+export interface SessionInit {
+  id: string;
+  projectId: string;
+  cwd: string;
+  /** wird nach dem ersten Prompt eingetippt */
+  command?: string;
+  title?: string;
+}
+
+interface SessionHooks {
+  changed(): void;
+  commandFinished(session: TerminalSession, command: string, cwd: string, ok: boolean): void;
+  closeRequested(session: TerminalSession): void;
+}
+
+const sessions = new Map<string, TerminalSession>();
+let hooks: SessionHooks = { changed() {}, commandFinished() {}, closeRequested() {} };
+
+export function setSessionHooks(h: SessionHooks): void {
+  hooks = h;
+}
+
+export function getSession(id: string): TerminalSession | undefined {
+  return sessions.get(id);
+}
+
+api.onPtyData((id, data) => sessions.get(id)?.term.write(data));
+api.onPtyExit((id, code) => sessions.get(id)?.handleExit(code));
+
+const decoder = new TextDecoder();
+function fromBase64(s: string): string {
+  try {
+    return decoder.decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
+  } catch {
+    return '';
+  }
+}
+
+const THEME = {
+  background: '#101216',
+  foreground: '#d7dae0',
+  cursor: '#e6e9ef',
+  cursorAccent: '#101216',
+  selectionBackground: '#3a4458',
+  black: '#1d2026',
+  red: '#f0716a',
+  green: '#7fcf8b',
+  yellow: '#e8c467',
+  blue: '#6aa7ff',
+  magenta: '#c398f5',
+  cyan: '#5fd2db',
+  white: '#d7dae0',
+  brightBlack: '#5c6370',
+  brightRed: '#ff8f88',
+  brightGreen: '#9be3a5',
+  brightYellow: '#f4d68a',
+  brightBlue: '#8fbcff',
+  brightMagenta: '#d6b4fa',
+  brightCyan: '#86e3ea',
+  brightWhite: '#ffffff',
+};
+
+export class TerminalSession {
+  readonly id: string;
+  readonly projectId: string;
+  readonly term: Terminal;
+  readonly el: HTMLDivElement;
+  cwd: string;
+  /** feste Beschriftung, z. B. Name eines gemerkten Befehls */
+  customTitle: string | undefined;
+  running = false;
+  runningCommand = '';
+  exited = false;
+
+  private readonly fitAddon = new FitAddon();
+  private opened = false;
+  private ptyStarted = false;
+  private pending: string | undefined;
+  private inputMarker: IMarker | undefined;
+  private inputCol = 0;
+  private resizeObserver: ResizeObserver | undefined;
+  private killedByUser = false;
+  private wantsFocus = false;
+
+  constructor(init: SessionInit) {
+    this.id = init.id;
+    this.projectId = init.projectId;
+    this.cwd = init.cwd;
+    this.pending = init.command;
+    this.customTitle = init.title;
+    this.el = document.createElement('div');
+    this.el.className = 'xterm-host';
+    this.term = new Terminal({
+      fontFamily: "'Cascadia Mono', 'Cascadia Code', Consolas, 'Courier New', monospace",
+      fontSize: 13.5,
+      lineHeight: 1.15,
+      cursorBlink: true,
+      scrollback: 10000,
+      allowProposedApi: true,
+      windowsPty: { backend: 'conpty' },
+      theme: THEME,
+    });
+    this.term.loadAddon(this.fitAddon);
+    this.term.loadAddon(new WebLinksAddon((_e, uri) => api.openExternal(uri)));
+    this.term.parser.registerOscHandler(7777, (data) => {
+      this.handleOsc(data);
+      return true;
+    });
+    this.term.onData((data) => this.handleInput(data));
+    this.term.onResize(({ cols, rows }) => {
+      if (this.ptyStarted && !this.exited) api.ptyResize(this.id, cols, rows);
+    });
+    this.term.attachCustomKeyEventHandler((e) => this.handleKey(e));
+    this.el.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (this.term.hasSelection()) {
+        api.clipboardWrite(this.term.getSelection());
+        this.term.clearSelection();
+      } else {
+        void this.pasteFromClipboard();
+      }
+    });
+    sessions.set(this.id, this);
+  }
+
+  get title(): string {
+    if (this.customTitle) return this.customTitle;
+    if (this.running && this.runningCommand) return this.runningCommand.length > 28 ? this.runningCommand.slice(0, 27) + '…' : this.runningCommand;
+    return baseName(this.cwd) || this.cwd;
+  }
+
+  get isClaude(): boolean {
+    return this.running && /^claude(\.cmd|\.exe)?(\s|$)/i.test(this.runningCommand);
+  }
+
+  /** Hängt das Terminal in den sichtbaren Container und startet bei Bedarf die Shell. */
+  attach(container: HTMLElement): void {
+    if (this.el.parentElement !== container) container.appendChild(this.el);
+    if (!this.opened) {
+      this.term.open(this.el);
+      this.opened = true;
+    }
+    if (!this.resizeObserver) {
+      // höchstens einmal pro Frame anpassen, z. B. beim Ziehen eines Trenners
+      let queued = false;
+      this.resizeObserver = new ResizeObserver(() => {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(() => {
+          queued = false;
+          this.fit();
+        });
+      });
+    }
+    this.resizeObserver.observe(this.el);
+    this.fit();
+    // nach dem Umhängen in eine andere Kachel neu zeichnen
+    this.term.refresh(0, this.term.rows - 1);
+    if (this.wantsFocus) {
+      this.wantsFocus = false;
+      this.term.focus();
+    }
+    if (!this.ptyStarted) {
+      this.ptyStarted = true;
+      void api.ptyCreate({ id: this.id, cwd: this.cwd, cols: this.term.cols, rows: this.term.rows });
+    }
+  }
+
+  fit(): void {
+    if (!this.opened || this.el.clientWidth < 20 || this.el.clientHeight < 20) return;
+    try {
+      this.fitAddon.fit();
+    } catch {
+      // Renderer noch nicht bereit
+    }
+  }
+
+  focus(): void {
+    // Noch nicht im DOM? Dann holt sich das Terminal den Fokus beim Einhängen.
+    if (!this.opened || !this.el.isConnected) {
+      this.wantsFocus = true;
+      return;
+    }
+    this.term.focus();
+  }
+
+  rename(title: string): void {
+    this.customTitle = title.trim() || undefined;
+    hooks.changed();
+  }
+
+  /** Text so einfügen, als hätte man ihn eingefügt (ohne Enter). */
+  paste(text: string): void {
+    this.term.paste(text);
+  }
+
+  /** Befehl im laufenden Shell-Prompt ausführen. */
+  runNow(command: string): void {
+    if (this.exited) return;
+    this.markRunning(command);
+    api.ptyWrite(this.id, command + '\r');
+  }
+
+  dispose(): void {
+    if (!this.exited) {
+      this.killedByUser = true;
+      api.ptyKill(this.id);
+    }
+    this.resizeObserver?.disconnect();
+    this.inputMarker?.dispose();
+    this.term.dispose();
+    this.el.remove();
+    sessions.delete(this.id);
+  }
+
+  handleExit(code: number): void {
+    this.exited = true;
+    this.running = false;
+    if (this.killedByUser) return;
+    if (code === 0) {
+      hooks.closeRequested(this);
+      return;
+    }
+    this.term.write(`\r\n\x1b[2m[Prozess beendet mit Code ${code} – beliebige Taste schließt den Tab]\x1b[0m\r\n`);
+    hooks.changed();
+  }
+
+  private handleOsc(data: string): void {
+    const sep = data.indexOf(';');
+    const kind = sep < 0 ? data : data.slice(0, sep);
+    const payload = sep < 0 ? '' : fromBase64(data.slice(sep + 1));
+    if (kind === 'cmd') {
+      try {
+        const { cmd, ok } = JSON.parse(payload) as { cmd: string; ok: boolean };
+        // this.cwd ist hier noch der Ordner, in dem der Befehl eingegeben wurde
+        hooks.commandFinished(this, cmd, this.cwd, ok);
+      } catch {
+        // unvollständige Meldung ignorieren
+      }
+    } else if (kind === 'prompt') {
+      this.cwd = payload || this.cwd;
+      this.running = false;
+      this.runningCommand = '';
+      hooks.changed();
+    } else if (kind === 'input') {
+      this.inputMarker?.dispose();
+      this.inputMarker = this.term.registerMarker(0);
+      this.inputCol = this.term.buffer.active.cursorX;
+      if (this.pending) {
+        const command = this.pending;
+        this.pending = undefined;
+        this.runNow(command);
+      }
+    }
+  }
+
+  private handleInput(data: string): void {
+    if (this.exited) {
+      hooks.closeRequested(this);
+      return;
+    }
+    if (!this.running && data.includes('\r')) {
+      const text = this.readInputLine().trim();
+      if (text) this.markRunning(text);
+    }
+    api.ptyWrite(this.id, data);
+  }
+
+  private markRunning(command: string): void {
+    this.running = true;
+    this.runningCommand = command.split('\n')[0]!.trim();
+    hooks.changed();
+  }
+
+  /** Liest die aktuelle Eingabezeile hinter dem Prompt aus dem Terminalpuffer. */
+  private readInputLine(): string {
+    const marker = this.inputMarker;
+    if (!marker || marker.isDisposed || marker.line < 0) return '';
+    const buf = this.term.buffer.active;
+    const endY = buf.baseY + buf.cursorY;
+    let text = '';
+    for (let y = marker.line; y <= endY; y++) {
+      const line = buf.getLine(y);
+      if (!line) continue;
+      const part = line.translateToString(true, y === marker.line ? this.inputCol : 0);
+      text += (y > marker.line && !line.isWrapped ? '\n' : '') + part;
+    }
+    return text;
+  }
+
+  private handleKey(e: KeyboardEvent): boolean {
+    if (e.type !== 'keydown' || !e.ctrlKey || e.altKey || e.getModifierState('AltGraph')) return true;
+    const key = e.key.toLowerCase();
+    if (key === 'c' && (e.shiftKey || this.term.hasSelection())) {
+      if (this.term.hasSelection()) {
+        api.clipboardWrite(this.term.getSelection());
+        this.term.clearSelection();
+      }
+      e.preventDefault();
+      return false;
+    }
+    if (key === 'v') {
+      e.preventDefault();
+      void this.pasteFromClipboard();
+      return false;
+    }
+    return true;
+  }
+
+  private async pasteFromClipboard(): Promise<void> {
+    const text = await api.clipboardRead();
+    if (text) this.term.paste(text);
+  }
+}

@@ -1,0 +1,90 @@
+import DOMPurify from 'dompurify';
+import { marked, type Token, type TokensList } from 'marked';
+import { joinPath, toFileUrl } from './paths';
+
+export type MdBlock =
+  | { kind: 'html'; html: string; start: number; end: number }
+  | { kind: 'comment'; text: string; start: number; end: number };
+
+const COMMENT_RE = /<!--\s*@claude\b([\s\S]*?)-->/g;
+
+let currentBaseDir = '';
+
+DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+  if (node.tagName === 'IMG') {
+    const src = node.getAttribute('src') ?? '';
+    if (src && !/^(https?:|data:|ckfile:)/i.test(src)) {
+      let rel = src;
+      try {
+        rel = decodeURI(src);
+      } catch {
+        // so lassen
+      }
+      node.setAttribute('src', toFileUrl(joinPath(currentBaseDir, rel)));
+    }
+  }
+  if (node.tagName === 'INPUT') node.setAttribute('disabled', '');
+});
+
+function render(tokens: Token[], links: TokensList['links'], baseDir: string): string {
+  currentBaseDir = baseDir;
+  const list = Object.assign(tokens, { links }) as TokensList;
+  return DOMPurify.sanitize(marked.parser(list, { gfm: true }));
+}
+
+/** Zerlegt Markdown in Blöcke mit Position im Quelltext, damit Kommentare an der richtigen Stelle landen. */
+export function parseBlocks(src: string, baseDir: string): MdBlock[] {
+  const tokens = marked.lexer(src, { gfm: true });
+  const blocks: MdBlock[] = [];
+  let pos = 0;
+  for (const token of tokens) {
+    let start = src.indexOf(token.raw, pos);
+    if (start < 0) start = pos;
+    const end = start + token.raw.length;
+    pos = end;
+    if (token.type === 'space') continue;
+    if (token.type === 'html' && /<!--\s*@claude\b/.test(token.raw)) {
+      COMMENT_RE.lastIndex = 0;
+      let m: RegExpExecArray | null;
+      while ((m = COMMENT_RE.exec(token.raw))) {
+        blocks.push({
+          kind: 'comment',
+          text: (m[1] ?? '').trim().replace(/^:\s*/, ''),
+          start: start + m.index,
+          end: start + m.index + m[0].length,
+        });
+      }
+      continue;
+    }
+    blocks.push({ kind: 'html', html: render([token], tokens.links, baseDir), start, end });
+  }
+  return blocks;
+}
+
+export function countComments(src: string): number {
+  return (src.match(COMMENT_RE) ?? []).length;
+}
+
+/** Fügt einen Kommentar für Claude als HTML-Kommentar hinter dem Block ein. */
+export function insertComment(src: string, at: number, quote: string, text: string): string {
+  const clean = text.replace(/-->/g, '-- >').trim();
+  const q = quote.replace(/\s+/g, ' ').replace(/-->/g, '-- >').trim();
+  const shortQuote = q.length > 80 ? q.slice(0, 77) + '…' : q;
+  const comment = shortQuote ? `<!-- @claude zu „${shortQuote}“: ${clean} -->` : `<!-- @claude: ${clean} -->`;
+  const before = src.slice(0, at);
+  const after = src.slice(at);
+  // Genau eine Leerzeile vor und nach dem Kommentar, egal wie viele schon da sind
+  const trailing = /\n*$/.exec(before)![0].length;
+  const leading = /^\n*/.exec(after)![0].length;
+  const pre = before.length === 0 ? '' : '\n'.repeat(Math.max(0, 2 - trailing));
+  const post = after.length === 0 ? '\n' : '\n'.repeat(Math.max(0, 2 - leading));
+  return before + pre + comment + post + after;
+}
+
+export function removeRange(src: string, start: number, end: number): string {
+  const before = src.slice(0, start).replace(/\n+$/, '');
+  const after = src.slice(end).replace(/^\n+/, '');
+  if (!before) return after;
+  if (!after) return before + '\n';
+  return before + '\n\n' + after;
+}

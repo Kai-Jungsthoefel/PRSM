@@ -1,0 +1,240 @@
+// Rauchtest: startet die gebaute App mit einem Testprojekt, tippt im Terminal,
+// teilt Kacheln, öffnet Markdown, Git und die Suche und legt Screenshots ab.
+//   npm run build && node scripts/smoke.mjs [ausgabeordner]
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { _electron as electron } from 'playwright-core';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const outDir = resolve(process.argv[2] ?? join(root, 'out', 'smoke'));
+mkdirSync(outDir, { recursive: true });
+
+// ---------------------------------------------------------------- Testprojekt mit Git-Geschichte
+const work = mkdtempSync(join(tmpdir(), 'cockpit-smoke-'));
+const project = join(work, 'Beispielprojekt');
+mkdirSync(join(project, 'docs'), { recursive: true });
+const write = (file, text) => writeFileSync(join(project, file), text);
+const git = (...args) => execFileSync('git', args, { cwd: project, stdio: 'pipe' });
+
+write('package.json', JSON.stringify({ name: 'beispiel', scripts: { dev: 'echo dev-server', test: 'echo tests' } }, null, 2));
+write(
+  'docs/plan.md',
+  [
+    '# Plan',
+    '',
+    'Ein **kurzer** Absatz mit `code` und einem [Link](https://example.com).',
+    '',
+    '<!-- @claude: Diesen Abschnitt bitte ausformulieren -->',
+    '',
+    '## Aufgaben',
+    '',
+    '- [x] Terminal',
+    '- [ ] Kommentare',
+    '',
+    '| Spalte | Wert |',
+    '| --- | --- |',
+    '| a | 1 |',
+    '',
+  ].join('\n'),
+);
+git('init', '-q', '-b', 'main');
+git('config', 'user.name', 'Testperson');
+git('config', 'user.email', 'test@example.invalid');
+git('add', '.');
+git('commit', '-q', '-m', 'Erster Stand');
+git('checkout', '-q', '-b', 'feature/suche');
+write('suche.txt', 'Suche v1\n');
+git('add', '.');
+git('commit', '-q', '-m', 'Suche eingebaut');
+write('suche.txt', 'Suche v2\n');
+git('commit', '-q', '-am', 'Suche verbessert');
+git('checkout', '-q', 'main');
+write('notizen.md', '# Notizen\n');
+git('add', '.');
+git('commit', '-q', '-m', 'Notizen ergänzt');
+git('merge', '-q', '--no-ff', 'feature/suche', '-m', 'Suche zusammengeführt');
+git('tag', 'v0.1');
+git('checkout', '-q', '-b', 'experiment');
+write('experiment.txt', 'x\n');
+git('add', '.');
+git('commit', '-q', '-m', 'Experiment angefangen');
+git('checkout', '-q', 'main');
+write('neu.txt', 'hallo\n');
+
+// ---------------------------------------------------------------- App starten
+const exe = join(root, 'node_modules', 'electron', 'dist', 'electron.exe');
+const app = await electron.launch({
+  executablePath: exe,
+  args: [root, project],
+  env: { ...process.env, COCKPIT_USER_DATA: join(work, 'userdata') },
+});
+
+let failed = false;
+const check = (ok, label) => {
+  console.log((ok ? 'OK    ' : 'FEHLER') + ' ' + label);
+  if (!ok) failed = true;
+};
+
+const visiblePage = '.tab-page[style*="flex"]';
+
+try {
+  const page = await app.firstWindow();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+
+  const visibleText = () => page.evaluate((sel) => document.querySelector(sel)?.textContent ?? '', visiblePage);
+  const waitVisibleText = (text, timeout = 15000) =>
+    page.waitForFunction(([sel, t]) => document.querySelector(sel)?.textContent?.includes(t), [visiblePage, text], { timeout });
+
+  await page.waitForSelector('.xterm-rows', { timeout: 15000 });
+  await waitVisibleText('PS ', 20000);
+  check(true, 'Terminal zeigt PowerShell-Prompt');
+
+  await page.click('.terminal-pane');
+  await page.keyboard.type('Write-Output "hallo-cockpit-$(1+1)"');
+  await page.keyboard.press('Enter');
+  await waitVisibleText('hallo-cockpit-2', 10000);
+  check(true, 'Befehl läuft im Terminal');
+
+  await page.waitForSelector('.cmd.history', { timeout: 8000 }).catch(() => {});
+  const history = await page.locator('.cmd.history .cmd-line').allTextContents();
+  check(history.some((h) => h.includes('hallo-cockpit')), 'Befehl erscheint im Verlauf: ' + JSON.stringify(history));
+  const scripts = await page.locator('.cmd .cmd-name').allTextContents();
+  check(scripts.includes('dev') && scripts.includes('test'), 'package.json-Skripte erkannt');
+
+  // Befehl merken über ☆ und in eigenem Tab starten
+  await page.locator('.cmd.history').first().hover();
+  await page.locator('.cmd.history .icon-btn.ghost').first().click();
+  await page.fill('.dialog input', 'Begrüßung');
+  await page.click('.dialog button[type=submit]');
+  await page.waitForSelector('.cmd.saved', { timeout: 5000 });
+  check((await page.locator('.cmd.saved .cmd-name').first().textContent()) === 'Begrüßung', 'Befehl gemerkt');
+  await page.locator('.cmd.saved .cmd-run').first().click();
+  await page.waitForFunction(() => document.querySelectorAll('.tab').length === 2, null, { timeout: 5000 });
+  await waitVisibleText('hallo-cockpit-2');
+  check((await page.locator('.tab.active .tab-title').textContent()) === 'Begrüßung', 'Gemerkter Befehl läuft in eigenem Tab');
+
+  // Tab per Doppelklick umbenennen
+  await page.dblclick('.tab.active .tab-title');
+  await page.fill('.tab .inline-rename', 'Server');
+  await page.keyboard.press('Enter');
+  check((await page.locator('.tab.active .tab-title').textContent()) === 'Server', 'Tab umbenannt');
+
+  // Kontextmenü erscheint an der Mausposition
+  const tabBox = await page.locator('.tab.active').boundingBox();
+  await page.mouse.click(tabBox.x + 20, tabBox.y + 10, { button: 'right' });
+  await page.waitForSelector('.menu');
+  await page.waitForTimeout(50);
+  const menuBox = await page.locator('.menu').boundingBox();
+  check(Math.abs(menuBox.x - (tabBox.x + 20)) < 4 && Math.abs(menuBox.y - (tabBox.y + 10)) < 4, 'Kontextmenü an der Mausposition');
+  await page.keyboard.press('Escape');
+
+  // Rechts daneben teilen
+  await page.click('.tabbar-actions .pane-btn >> nth=0');
+  await page.waitForFunction((sel) => document.querySelectorAll(`${sel} .pane`).length === 2, visiblePage, { timeout: 5000 });
+  await page.waitForFunction(
+    (sel) => (document.querySelector(`${sel} .pane.focused`)?.textContent ?? '').includes('PS '),
+    visiblePage,
+    { timeout: 20000 },
+  );
+  await page.keyboard.type('Write-Output "split-$(2+3)"');
+  await page.keyboard.press('Enter');
+  await waitVisibleText('split-5');
+  check(true, 'Geteilt: zweites Terminal rechts daneben läuft');
+
+  // Kachel umbenennen
+  await page.dblclick(`${visiblePage} .pane.focused .pane-title`);
+  await page.fill('.pane-header .inline-rename', 'Logs');
+  await page.keyboard.press('Enter');
+  check((await page.locator(`${visiblePage} .pane.focused .pane-title`).textContent()) === 'Logs', 'Kachel umbenannt');
+
+  // Ersten Tab per Ziehen unten an die fokussierte Kachel andocken
+  const source = page.locator('.tab').first();
+  const target = page.locator(`${visiblePage} .pane.focused`);
+  const sb = await source.boundingBox();
+  const tb = await target.boundingBox();
+  await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(sb.x + sb.width / 2 + 20, sb.y + sb.height / 2 + 20, { steps: 5 });
+  await page.waitForTimeout(100);
+  await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height - 30, { steps: 12 });
+  await page.waitForTimeout(150);
+  await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height - 25, { steps: 2 });
+  await page.mouse.up();
+  await page.waitForFunction((sel) => document.querySelectorAll(`${sel} .pane`).length === 3, visiblePage, { timeout: 5000 }).catch(() => {});
+  check((await page.locator(`${visiblePage} .pane`).count()) === 3 && (await page.locator('.tab').count()) === 1, 'Tab per Ziehen angedockt (3 Kacheln in einem Tab)');
+  await page.screenshot({ path: join(outDir, '1-kacheln.png') });
+
+  // Dateien + Markdown
+  await page.click('.rail-btn:has-text("Dateien")');
+  await page.click('.tree-row:has-text("docs")');
+  await page.click('.tree-row:has-text("plan.md")');
+  await page.waitForSelector('.markdown h1', { timeout: 5000 });
+  const indent = await page.evaluate(() =>
+    Object.fromEntries(
+      [...document.querySelectorAll('.tree-row')].map((r) => [r.querySelector('.tree-name')?.textContent, parseInt(getComputedStyle(r).paddingLeft)]),
+    ),
+  );
+  check(indent['plan.md'] > indent['docs'], 'Dateibaum eingerückt: ' + JSON.stringify(indent));
+  check((await page.locator('.md-comment').count()) === 1, 'Markdown gerendert, Claude-Kommentar erkannt');
+  await page.locator('.markdown strong').first().dblclick();
+  await page.waitForSelector('.comment-fab', { timeout: 3000 });
+  await page.click('.comment-fab');
+  await page.fill('.dialog textarea', 'Genauer erklären');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelectorAll('.md-comment').length === 2, null, { timeout: 5000 });
+  check(true, 'Kommentar per Markierung eingefügt');
+  await page.screenshot({ path: join(outDir, '2-markdown.png') });
+
+  // Git-Seitenleiste
+  await page.click('.rail-btn:has-text("Git")');
+  await page.waitForSelector('.mini-row', { timeout: 8000 });
+  const files = await page.locator('.git-file .git-name').allTextContents();
+  check(files.includes('neu.txt') && files.includes('plan.md'), 'Git-Änderungen: ' + JSON.stringify(files));
+  check((await page.locator('.mini-row').count()) === 6, 'Verlauf zeigt alle 6 Commits');
+  check((await page.locator('.mini-row svg.graph-cell').count()) === 6, 'Graph als SVG gezeichnet');
+  check((await page.locator('.ref-head').first().textContent())?.includes('main') ?? false, 'Aktueller Branch markiert');
+  check((await page.locator('.ref-tag').count()) >= 1 && (await page.locator('.ref-branch').count()) >= 1, 'Tag- und Branch-Etiketten');
+
+  // Großer Verlauf + Commit-Details
+  await page.click('.mini-row:has-text("Suche zusammengeführt")');
+  await page.waitForSelector('.git-history .hrow', { timeout: 5000 });
+  await page.waitForSelector('.commit-details .git-file', { timeout: 5000 });
+  const changed = await page.locator('.commit-details .git-name').allTextContents();
+  check(changed.includes('suche.txt'), 'Merge-Commit zeigt geänderte Dateien: ' + JSON.stringify(changed));
+  // bei nur einer Datei ist ihr Diff schon offen
+  if ((await page.locator('.commit-details .git-file.active').count()) === 0) await page.click('.commit-details .git-file:has-text("suche.txt")');
+  await page.waitForSelector('.commit-details .diff-line.add', { timeout: 5000 });
+  check(true, 'Diff im Commit-Detail');
+  check((await page.locator('.hrow.wip').count()) === 1, 'Nicht committete Änderungen werden angezeigt');
+  await page.screenshot({ path: join(outDir, '3-git-verlauf.png') });
+
+  // Suche
+  await page.keyboard.press('Control+Shift+P');
+  await page.waitForSelector('.palette');
+  await page.keyboard.type('begr');
+  await page.waitForTimeout(150);
+  check((await page.locator('.pal-item.selected .pal-label').textContent())?.includes('Begrüßung') ?? false, 'Suche findet gemerkten Befehl');
+  await page.keyboard.press('Escape');
+
+  check(errors.length === 0, 'Keine Fehler in der Konsole' + (errors.length ? ': ' + errors.join(' | ') : ''));
+} catch (e) {
+  failed = true;
+  console.log('FEHLER ' + e.message);
+  const page = app.windows()[0];
+  if (page) await page.screenshot({ path: join(outDir, 'fehler.png') }).catch(() => {});
+} finally {
+  await app.close().catch(() => {});
+  try {
+    rmSync(work, { recursive: true, force: true });
+  } catch {
+    // Windows hält manchmal noch Dateien fest
+  }
+}
+
+console.log('Screenshots: ' + outDir);
+process.exit(failed ? 1 : 0);

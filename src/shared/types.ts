@@ -1,0 +1,163 @@
+export interface SavedCommand {
+  id: string;
+  name: string;
+  command: string;
+  /** Unterordner relativ zum Projekt; leer = Projektwurzel */
+  cwd: string;
+}
+
+export interface HistoryEntry {
+  command: string;
+  /** absoluter Ordner, in dem der Befehl lief */
+  cwd: string;
+  lastRun: number;
+  count: number;
+  ok: boolean;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  path: string;
+  color: string;
+  pinned: boolean;
+  lastOpened: number;
+  commands: SavedCommand[];
+  history: HistoryEntry[];
+}
+
+export interface DirEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+}
+
+export interface GitFile {
+  path: string;
+  /** Status im Index (gestaged), z. B. M, A, D, R, ? */
+  index: string;
+  /** Status im Arbeitsverzeichnis */
+  work: string;
+}
+
+export interface GitStatus {
+  isRepo: boolean;
+  branch: string;
+  upstream: string;
+  ahead: number;
+  behind: number;
+  files: GitFile[];
+}
+
+export interface GitRef {
+  /** head = der aktuell ausgecheckte Branch (bzw. losgelöster HEAD) */
+  kind: 'head' | 'branch' | 'remote' | 'tag';
+  name: string;
+}
+
+export interface GitCommit {
+  hash: string;
+  short: string;
+  parents: string[];
+  refs: GitRef[];
+  subject: string;
+  author: string;
+  email: string;
+  /** Unix-Zeit in Sekunden */
+  time: number;
+}
+
+export interface GitChangedFile {
+  /** A, M, D, R, C, T … */
+  status: string;
+  path: string;
+  oldPath?: string;
+}
+
+export interface GitCommitDetails {
+  hash: string;
+  parents: string[];
+  author: string;
+  email: string;
+  date: string;
+  subject: string;
+  body: string;
+  files: GitChangedFile[];
+}
+
+export type FileContent =
+  | { kind: 'text'; text: string; eol: '\n' | '\r\n' }
+  | { kind: 'binary' }
+  | { kind: 'too-large'; size: number }
+  | { kind: 'missing' };
+
+export interface PtyCreateOptions {
+  id: string;
+  cwd: string;
+  cols: number;
+  rows: number;
+}
+
+export type ProjectPatch = Partial<Pick<Project, 'name' | 'color' | 'pinned'>>;
+
+export interface CockpitApi {
+  getProjects(): Promise<Project[]>;
+  onProjectsChanged(cb: (projects: Project[]) => void): () => void;
+  addProject(path: string): Promise<Project | null>;
+  pickProjectFolder(): Promise<Project | null>;
+  updateProject(id: string, patch: ProjectPatch): Promise<void>;
+  touchProject(id: string): Promise<void>;
+  removeProject(id: string): Promise<void>;
+  saveCommand(projectId: string, cmd: SavedCommand): Promise<void>;
+  deleteCommand(projectId: string, commandId: string): Promise<void>;
+  recordHistory(projectId: string, entry: { command: string; cwd: string; ok: boolean }): Promise<void>;
+  forgetHistory(projectId: string, command: string): Promise<void>;
+  /** Projekt, das beim Start per Kommandozeile/Explorer übergeben wurde */
+  takeOpenRequest(): Promise<string | null>;
+  onOpenProject(cb: (projectId: string) => void): () => void;
+
+  ptyCreate(opts: PtyCreateOptions): Promise<void>;
+  ptyWrite(id: string, data: string): void;
+  ptyResize(id: string, cols: number, rows: number): void;
+  ptyKill(id: string): void;
+  onPtyData(cb: (id: string, data: string) => void): () => void;
+  onPtyExit(cb: (id: string, exitCode: number) => void): () => void;
+
+  listDir(path: string): Promise<DirEntry[]>;
+  readFile(path: string): Promise<FileContent>;
+  writeFile(path: string, text: string): Promise<void>;
+  watchFile(path: string): Promise<void>;
+  unwatchFile(path: string): Promise<void>;
+  onFileChanged(cb: (path: string) => void): () => void;
+  packageScripts(projectPath: string): Promise<Record<string, string>>;
+  revealInExplorer(path: string): void;
+  openWithDefaultApp(path: string): void;
+  openExternal(url: string): void;
+
+  gitStatus(path: string): Promise<GitStatus>;
+  gitLog(path: string, limit: number): Promise<GitCommit[]>;
+  gitDiff(path: string, file: string, untracked: boolean): Promise<string>;
+  gitShow(path: string, hash: string): Promise<string>;
+  gitCommitDetails(path: string, hash: string): Promise<GitCommitDetails | null>;
+  gitCommitFileDiff(path: string, hash: string, parent: string, file: GitChangedFile): Promise<string>;
+
+  clipboardRead(): Promise<string>;
+  clipboardWrite(text: string): void;
+  pathForFile(file: File): string;
+
+  setupExplorerMenu(): Promise<string>;
+  setupShortcuts(): Promise<string>;
+  /** Färbt die Fensterknöpfe (Titelleiste) passend zum aktiven Projekt. */
+  setTitleBarColor(background: string, symbols: string): void;
+}
+
+export const PROJECT_COLORS: { name: string; value: string }[] = [
+  { name: 'Blau', value: '#4c8dff' },
+  { name: 'Grün', value: '#3fb96b' },
+  { name: 'Orange', value: '#f08a3c' },
+  { name: 'Lila', value: '#a371f7' },
+  { name: 'Rot', value: '#e5534b' },
+  { name: 'Türkis', value: '#2fbfc9' },
+  { name: 'Gelb', value: '#d9b02a' },
+  { name: 'Pink', value: '#e1609f' },
+];

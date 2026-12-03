@@ -3,6 +3,7 @@ import type { Project } from '../../shared/types';
 import { api } from './api';
 import { findLeaf, insertBeside, leaf, removeView, viewsOf, type DiffSource, type LayoutNode, type Side, type View } from './layout';
 import { baseName, joinPath } from './paths';
+import { parseSession, restoreWorkspace, runningCommands, sessionJson, type SavedSession } from './session';
 import { getSession, setSessionHooks, TerminalSession } from './terminals';
 
 export type { DiffSource, LayoutNode, Side, View } from './layout';
@@ -104,6 +105,7 @@ export function notify(): void {
     notifyQueued = false;
     for (const s of subscribers) s();
   });
+  scheduleSessionSave();
 }
 
 /** Rendert die Komponente bei jeder Zustandsänderung neu. */
@@ -165,20 +167,106 @@ export async function initStore(): Promise<void> {
   window.addEventListener('dragend', () => endDrag());
   window.addEventListener('drop', () => setTimeout(endDrag, 0));
 
+  const restored = restoreSession(parseSession(await api.sessionLoad()));
   const requested = await api.takeOpenRequest();
   state.ready = true;
   if (requested) {
     await openProjectById(requested);
+  } else if (restored) {
+    activateProject(restored);
   } else {
     const last = [...state.projects].sort((a, b) => b.lastOpened - a.lastOpened)[0];
     if (last) activateProject(last.id);
   }
+  api.onCloseRequest(() => void handleCloseRequest());
   notify();
 }
 
 async function openProjectById(id: string): Promise<void> {
   if (!projectById(id)) state.projects = await api.getProjects();
   activateProject(id);
+}
+
+// ---------------------------------------------------------------- Arbeitsstand für den nächsten Start
+
+function newWorkspace(projectId: string): Workspace {
+  return { projectId, tabs: [], activeTabId: null, panel: 'commands', panelOpen: true, expanded: new Set(), gitTick: 0 };
+}
+
+function openWorkspaces(): Workspace[] {
+  return state.openOrder.map((id) => state.workspaces.get(id)).filter((ws): ws is Workspace => !!ws);
+}
+
+/** Öffnet die Projekte vom letzten Mal samt Tabs und Terminals; gibt das damals aktive Projekt zurück. */
+function restoreSession(saved: SavedSession | null): string | null {
+  if (!saved) return null;
+  for (const entry of saved.workspaces) {
+    const project = projectById(entry?.projectId);
+    if (!project || state.workspaces.has(project.id)) continue;
+    const ws = newWorkspace(project.id);
+    restoreWorkspace(ws, entry, saved, project.path);
+    state.workspaces.set(project.id, ws);
+    state.openOrder.push(project.id);
+  }
+  const active = saved.activeProjectId && state.workspaces.has(saved.activeProjectId) ? saved.activeProjectId : state.openOrder.at(-1);
+  return active ?? null;
+}
+
+let sessionTimer: ReturnType<typeof setTimeout> | undefined;
+let lastSessionJson = '';
+let closing = false;
+
+/** Sichert den Arbeitsstand kurz nach jeder Änderung; den Terminal-Inhalt erst beim Schließen. */
+function scheduleSessionSave(): void {
+  if (!state.ready || closing || sessionTimer) return;
+  sessionTimer = setTimeout(() => {
+    sessionTimer = undefined;
+    if (closing) return;
+    const json = sessionJson(openWorkspaces(), state.activeProjectId, false);
+    if (json === lastSessionJson) return;
+    lastSessionJson = json;
+    void api.sessionSave(json);
+  }, 1000);
+}
+
+/** Das Fenster soll zugehen: bei laufenden Befehlen nachfragen, dann alles samt Terminal-Inhalt sichern. */
+async function handleCloseRequest(): Promise<void> {
+  if (closing) {
+    // erneut auf ✕ geklickt, während die Rückfrage offen ist
+    api.answerClose('wait');
+    return;
+  }
+  closing = true;
+  api.answerClose('wait');
+  let answer: 'close' | 'stay' = 'close';
+  try {
+    const running = runningCommands(openWorkspaces());
+    if (running.length) {
+      const one = running.length === 1;
+      const list = running.map((r) => `• ${r.command}  (${projectById(r.projectId)?.name ?? '?'})`).join('\n');
+      const ok = await openDialog({
+        title: 'PRSM schließen?',
+        text:
+          `Noch ${one ? 'läuft' : 'laufen'}:\n${list}\n\n` +
+          (one
+            ? 'Der Befehl wird beendet. Beim nächsten Start steht er wieder in der Eingabezeile, Enter startet ihn neu.'
+            : 'Die Befehle werden beendet. Beim nächsten Start stehen sie wieder in der Eingabezeile, Enter startet sie neu.'),
+        fields: [],
+        okLabel: 'Schließen',
+        danger: true,
+      });
+      if (!ok) {
+        answer = 'stay';
+        return;
+      }
+    }
+    if (sessionTimer) clearTimeout(sessionTimer);
+    sessionTimer = undefined;
+    await api.sessionSave(sessionJson(openWorkspaces(), state.activeProjectId, true));
+  } finally {
+    if (answer === 'stay') closing = false;
+    api.answerClose(answer);
+  }
 }
 
 // ---------------------------------------------------------------- Projekte
@@ -189,7 +277,7 @@ export function activateProject(id: string): void {
   state.activeProjectId = id;
   let ws = state.workspaces.get(id);
   if (!ws) {
-    ws = { projectId: id, tabs: [], activeTabId: null, panel: 'commands', panelOpen: true, expanded: new Set(), gitTick: 0 };
+    ws = newWorkspace(id);
     state.workspaces.set(id, ws);
     state.openOrder.push(id);
     openTerminal(id);

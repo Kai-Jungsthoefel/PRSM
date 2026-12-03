@@ -21,6 +21,10 @@ const api: PrsmApi = {
   forgetHistory: (projectId, command) => ipcRenderer.invoke('history:forget', projectId, command),
   takeOpenRequest: () => ipcRenderer.invoke('open:take'),
   onOpenProject: (cb) => listen('open-project', cb),
+  sessionLoad: () => ipcRenderer.invoke('session:load'),
+  sessionSave: (json) => ipcRenderer.invoke('session:save', json),
+  onCloseRequest: (cb) => listen('app:close-request', cb),
+  answerClose: (answer) => ipcRenderer.send('app:close-answer', answer),
 
   ptyCreate: (opts) => ipcRenderer.invoke('pty:create', opts),
   ptyWrite: (id, data) => ipcRenderer.send('pty:write', id, data),

@@ -99,6 +99,8 @@ export interface PtyCreateOptions {
   cwd: string;
   cols: number;
   rows: number;
+  /** Inhalt vom letzten Mal; die Shell gibt ihn vor dem ersten Prompt abgeblendet aus */
+  restore?: string;
 }
 
 export type ProjectPatch = Partial<Pick<Project, 'name' | 'color' | 'pinned'>>;
@@ -118,6 +120,14 @@ export interface PrsmApi {
   /** Projekt, das beim Start per Kommandozeile/Explorer übergeben wurde */
   takeOpenRequest(): Promise<string | null>;
   onOpenProject(cb: (projectId: string) => void): () => void;
+
+  /** Arbeitsstand vom letzten Mal als JSON (prsm-session.json); null beim ersten Start */
+  sessionLoad(): Promise<string | null>;
+  sessionSave(json: string): Promise<void>;
+  /** Das Fenster soll zugehen: Arbeitsstand sichern, ggf. nachfragen, dann answerClose aufrufen. */
+  onCloseRequest(cb: () => void): () => void;
+  /** wait = Rückfrage läuft, close = jetzt schließen, stay = offen bleiben */
+  answerClose(answer: 'wait' | 'close' | 'stay'): void;
 
   ptyCreate(opts: PtyCreateOptions): Promise<void>;
   ptyWrite(id: string, data: string): void;

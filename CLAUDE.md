@@ -26,7 +26,8 @@ npm run typecheck  # nur die Typprüfung
 - `src/main/`: Electron-Hauptprozess
   - `index.ts`: Fenster, alle IPC-Handler (`registerIpc`), Explorer-Menü und Verknüpfungen
   - `store.ts`: Projektliste in `%APPDATA%\prsm\prsm-state.json`; `normalizePath` macht aus Windows-Kurznamen (`C:\Users\ABCDEF~1\…`) lange Pfade
-  - `pty.ts`: Terminals über node-pty/ConPTY. Der PowerShell-Prompt meldet per OSC 7777 den letzten Befehl, ob er erfolgreich war, und den Ordner.
+  - `pty.ts`: Terminals über node-pty/ConPTY. Der PowerShell-Prompt meldet per OSC 7777 den letzten Befehl, ob er erfolgreich war, und den Ordner; beim Enter meldet die Shell die genaue Eingabezeile (`run`).
+  - `session.ts`: Arbeitsstand in `%APPDATA%\prsm\prsm-session.json` und die Rückfrage vor dem Schließen (`guardClose`). Aufgeräumt wird erst in `will-quit`, nicht in `before-quit`: Bis dahin kann der Nutzer das Schließen noch abbrechen.
   - `files.ts`: Dateibaum, Lesen und Schreiben, Dateibeobachter, eingefügte Bilder
   - `git.ts`: Git-Aufrufe
 - `src/preload/index.ts`: die Brücke `window.prsm`
@@ -35,6 +36,7 @@ npm run typecheck  # nur die Typprüfung
   - `store.ts`: der zentrale Zustand und alle Aktionen. Komponenten lesen ihn mit `useStore()`. Wer den Zustand ändert, ruft danach `notify()` auf.
   - `terminals.ts`: xterm-Sitzungen, Einfügen, Erkennung laufender KI-Agenten (`isAgent`)
   - `layout.ts`: Kacheln eines Tabs als Baum
+  - `session.ts`: Arbeitsstand für den nächsten Start sichern und wiederherstellen. Neue Felder in `Workspace` oder `Tab`, die einen Neustart überleben sollen, gehören hier mit hinein.
   - `markdown.ts`: Markdown in Blöcke zerlegen und `@ai`-Kommentare einfügen, zählen und entfernen
   - `components/`: die einzelnen Bereiche der Oberfläche
 
@@ -49,6 +51,7 @@ npm run typecheck  # nur die Typprüfung
 
 - `scripts/check-md.mjs` prüft `markdown.ts` ohne Electron.
 - `scripts/smoke.mjs` startet die gebaute App mit Playwright und einem Testprojekt unter `%TEMP%`. Die Variable `PRSM_USER_DATA` gibt der App einen eigenen Datenordner, damit die echte Projektliste unberührt bleibt. Screenshots landen in `out/smoke/`. Nach Änderungen an der Oberfläche sieh sie dir an.
+- `scripts/smoke-session.mjs` schließt die App und startet sie mit demselben Datenordner neu. Er prüft, ob der Arbeitsstand zurückkommt.
 - Neue Funktionen bekommen eine Prüfung im Rauchtest.
 - Der Rauchtest benutzt die echte Zwischenablage. Nutze dafür `saveClipboard`, `restoreClipboard` und `copiedBy`, damit der Inhalt des Nutzers erhalten bleibt.
 

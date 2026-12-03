@@ -11,7 +11,16 @@ export interface SessionInit {
   cwd: string;
   /** wird nach dem ersten Prompt eingetippt */
   command?: string;
+  /** wird nach dem ersten Prompt eingetippt, aber nicht ausgeführt (was beim Schließen lief) */
+  prefill?: string;
+  /** Inhalt vom letzten Mal als Text; steht abgeblendet über dem ersten Prompt */
+  restored?: { text: string; savedAt: number };
   title?: string;
+}
+
+/** Zeitpunkt für die Trennlinie unter wiederhergestelltem Inhalt, z. B. „02.12., 17:42“ */
+function restoredLabel(savedAt: number): string {
+  return new Date(savedAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
 interface SessionHooks {
@@ -83,6 +92,10 @@ export class TerminalSession {
   private opened = false;
   private ptyStarted = false;
   private pending: string | undefined;
+  private prefill: string | undefined;
+  /** vorgetippter Befehl, solange im Terminal noch nichts anderes gestartet wurde */
+  private unstartedPrefill: string | undefined;
+  private restored: { text: string; savedAt: number } | undefined;
   private inputMarker: IMarker | undefined;
   private inputCol = 0;
   private resizeObserver: ResizeObserver | undefined;
@@ -94,6 +107,9 @@ export class TerminalSession {
     this.projectId = init.projectId;
     this.cwd = init.cwd;
     this.pending = init.command;
+    this.prefill = init.prefill;
+    this.unstartedPrefill = init.prefill;
+    this.restored = init.restored?.text ? init.restored : undefined;
     this.customTitle = init.title;
     this.el = document.createElement('div');
     this.el.className = 'xterm-host';
@@ -170,8 +186,37 @@ export class TerminalSession {
     }
     if (!this.ptyStarted) {
       this.ptyStarted = true;
-      void api.ptyCreate({ id: this.id, cwd: this.cwd, cols: this.term.cols, rows: this.term.rows });
+      // Inhalt vom letzten Mal gibt die Shell selbst aus, mit einer Trennlinie darunter
+      const restore = this.restored && `${this.restored.text}\n──── Stand vom ${restoredLabel(this.restored.savedAt)} ────`;
+      this.restored = undefined;
+      void api.ptyCreate({ id: this.id, cwd: this.cwd, cols: this.term.cols, rows: this.term.rows, restore });
     }
+  }
+
+  /** Inhalt als Text ohne Farben, höchstens die letzten `maxLines` Zeilen; für den nächsten Start. */
+  textForRestore(maxLines: number): string {
+    // noch nie angezeigt: den Inhalt vom letzten Mal unverändert weitergeben
+    if (this.restored) return this.restored.text;
+    const buf = this.term.buffer.normal;
+    const lines: string[] = [];
+    for (let y = 0; y < buf.length; y++) {
+      const line = buf.getLine(y);
+      if (!line) continue;
+      // ungekürzt lesen, damit Leerzeichen am Umbruch einer langen Zeile erhalten bleiben
+      const text = line.translateToString(false);
+      if (line.isWrapped && lines.length) lines[lines.length - 1] += text;
+      else lines.push(text);
+    }
+    const trimmed = lines.map((l) => l.trimEnd());
+    while (trimmed.length && !trimmed[trimmed.length - 1]) trimmed.pop();
+    return trimmed.slice(-maxLines).join('\n');
+  }
+
+  /** Was beim nächsten Start in der Eingabezeile stehen soll: der laufende Befehl. */
+  get commandForRestore(): string | undefined {
+    if (this.running && this.runningCommand) return this.runningCommand;
+    // vorgetippt, aber noch nicht wieder gestartet: weiter merken
+    return this.unstartedPrefill;
   }
 
   fit(): void {
@@ -245,6 +290,9 @@ export class TerminalSession {
       } catch {
         // unvollständige Meldung ignorieren
       }
+    } else if (kind === 'run') {
+      // die Shell meldet die genaue Eingabezeile; ersetzt, was beim Enter vom Bildschirm gelesen wurde
+      if (payload.trim()) this.markRunning(payload);
     } else if (kind === 'prompt') {
       this.cwd = payload || this.cwd;
       this.running = false;
@@ -258,6 +306,11 @@ export class TerminalSession {
         const command = this.pending;
         this.pending = undefined;
         this.runNow(command);
+      } else if (this.prefill) {
+        // nur eintippen, nicht ausführen: Enter startet ihn wieder
+        const command = this.prefill;
+        this.prefill = undefined;
+        api.ptyWrite(this.id, command);
       }
     }
   }
@@ -275,6 +328,7 @@ export class TerminalSession {
   }
 
   private markRunning(command: string): void {
+    this.unstartedPrefill = undefined;
     this.running = true;
     this.runningCommand = command.split('\n')[0]!.trim();
     hooks.changed();

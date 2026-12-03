@@ -18,6 +18,7 @@ import type { GitChangedFile, PtyCreateOptions, ProjectPatch, SavedCommand } fro
 import { FileWatcher, listDir, packageScripts, readTextFile, savePastedImage, writeTextFile } from './files';
 import { gitCommitDetails, gitCommitFileDiff, gitDiff, gitLog, gitShow, gitStatus } from './git';
 import { PtyManager } from './pty';
+import { answerClose, guardClose, loadSession, saveSession } from './session';
 import { normalizePath, Store } from './store';
 
 const APP_ID = 'dev.prsm.app';
@@ -148,6 +149,8 @@ function createWindow(): void {
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
+  // vor dem Schließen den Arbeitsstand sichern und ggf. nachfragen
+  guardClose(mainWindow);
 
   if (process.env.ELECTRON_RENDERER_URL) void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL);
   else void mainWindow.loadFile(join(__dirname, '../renderer/index.html'));
@@ -220,6 +223,9 @@ function registerIpc(): void {
     pendingOpen = null;
     return id;
   });
+  ipcMain.handle('session:load', () => loadSession());
+  ipcMain.handle('session:save', (_e, json: string) => saveSession(json));
+  ipcMain.on('app:close-answer', (_e, answer: string) => answerClose(answer));
 
   ipcMain.handle('pty:create', (_e, opts: PtyCreateOptions) => ptys.create(opts));
   ipcMain.on('pty:write', (_e, id: string, data: string) => ptys.write(id, data));
@@ -293,7 +299,9 @@ void app.whenReady().then(() => {
   createWindow();
 });
 
-app.on('before-quit', () => {
+// Erst aufräumen, wenn das Fenster wirklich zu ist: Vorher sichert der Renderer
+// noch die laufenden Terminals, und der Nutzer kann das Schließen abbrechen.
+app.on('will-quit', () => {
   ptys.killAll();
   watcher.closeAll();
   store?.flush();

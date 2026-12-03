@@ -7,6 +7,11 @@ Ein Fenster für alle Projekte: Terminals, gemerkte Befehle, Dateien und Git. Je
 ## Was es kann
 
 - **Projekte**: Die Liste links zeigt unter „Offen“ die Projekte dieser Sitzung (Strg+1 … 9 wechselt) und unter „Zuletzt“ alle anderen. Titelleiste und Akzente nehmen die Farbe des aktiven Projekts an. Rechtsklick auf ein Projekt: umbenennen, Farbe, anheften, schließen.
+- **Am nächsten Tag weitermachen**: Abends einfach schließen. Beim nächsten Start ist alles wieder da: offene Projekte, Tabs mit ihren Namen, Kacheln, Dateien, die Seitenleiste.
+  - Jedes Terminal startet im Ordner, in dem es zuletzt war. Der Inhalt von damals (bis 2000 Zeilen) steht abgeblendet über dem neuen Prompt, mit einer Trennlinie „Stand vom …“.
+  - Was beim Schließen noch lief (z. B. `claude` oder `npm run dev`), steht wieder in der Eingabezeile, läuft aber erst, wenn du Enter drückst.
+  - Läuft beim Schließen noch etwas, fragt PRSM vorher nach.
+  - Gespeichert wird in `%APPDATA%\prsm\prsm-session.json`. Den Aufbau sichert PRSM laufend, damit auch ein Absturz nichts kostet. Den Terminal-Inhalt sichert es nur beim Schließen; die Datei enthält ihn bis zum nächsten Start, danach nur noch den Aufbau.
 - **Terminals im Fenster**: PowerShell-Tabs pro Projekt. Ein Tab zeigt an, ob gerade etwas läuft (grüner Puls) und ob ein KI-Agent läuft (✳: Claude Code, Codex, OpenCode, Copilot, Gemini oder Aider).
 - **Bilder einfügen**: Liegt ein Screenshot in der Zwischenablage (z. B. vom Snipping Tool), legt Strg+V ihn als PNG unter `%TEMP%\prsm-bilder` ab und fügt den Pfad ein. Claude hängt das Bild dann an. Die Bilder werden nach einer Woche aufgeräumt.
 - **Kacheln**: Ein Tab kann mehrere Terminals, Dateien oder den Git-Verlauf nebeneinander oder untereinander zeigen.
@@ -52,10 +57,13 @@ npm run dev        # mit Hot-Reload (Strg+R lädt neu, F12 öffnet die DevTools)
 npm test           # Typprüfung, Markdown-Tests, Build und Rauchtest mit Screenshots (out/smoke)
 ```
 
+`scripts/smoke-session.mjs` schließt PRSM wie am Feierabend, während noch ein Befehl läuft, und öffnet es wieder. Tabs, Kacheln, Ordner, Terminal-Inhalt und der vorgetippte Befehl müssen zurückkommen.
+
 Aufbau:
 
 - `src/main`: Electron-Hauptprozess: Fenster, Projektliste (`%APPDATA%\prsm\prsm-state.json`; eine Liste aus der Zeit als „Cockpit“ wird beim ersten Start übernommen), Terminals über node-pty/ConPTY, Dateien, Git.
-- `src/main/pty.ts`: Die PowerShell-Integration. Der Prompt meldet über unsichtbare OSC-Sequenzen (7777) den letzten Befehl, ob er erfolgreich war, und den aktuellen Ordner. Dein eigener Prompt aus `$PROFILE` bleibt erhalten.
+- `src/main/pty.ts`: Die PowerShell-Integration. Der Prompt meldet über unsichtbare OSC-Sequenzen (7777) den letzten Befehl, ob er erfolgreich war, und den aktuellen Ordner. Beim Enter meldet die Shell außerdem die genaue Eingabezeile. Dein eigener Prompt aus `$PROFILE` bleibt erhalten.
+- `src/main/session.ts` und `src/renderer/src/session.ts`: Der Arbeitsstand für den nächsten Start und die Rückfrage beim Schließen. Den Inhalt von damals gibt die Shell beim Start selbst aus, weil ConPTY alles löscht, was vorher im Terminal stand.
 - `src/preload`: die schmale, typisierte Brücke (`window.prsm`).
 - `src/renderer`: Oberfläche (Preact, xterm.js, marked und DOMPurify).
 

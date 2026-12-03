@@ -3,18 +3,12 @@ import type { DirEntry, GitStatus, Project } from '../../../shared/types';
 import { api } from '../api';
 import { dirName, joinPath, normalize, relativeTo } from '../paths';
 import { copyPrompt, notify, openDiff, openFile, openTerminal, showMenu, type Workspace } from '../store';
+import { FileIcon } from './FileIcon';
 import { statusLetter } from './GitParts';
 
 const MUTED_DIRS = new Set(['node_modules', 'dist', 'out', 'build', '.venv', 'venv', '__pycache__', '.next', 'coverage']);
 /** So oft fragt der sichtbare Dateibaum den Git-Status ab, damit man sieht, woran Agenten gerade arbeiten. */
 const GIT_POLL_MS = 3000;
-
-function fileIcon(name: string): string {
-  if (/\.md$/i.test(name)) return '¶';
-  if (/\.(png|jpe?g|gif|svg|webp|ico|bmp)$/i.test(name)) return '◩';
-  if (/\.(json|ya?ml|toml|ini|env)$/i.test(name)) return '⚙';
-  return '·';
-}
 
 // ---------------------------------------------------------------- Git-Änderungen im Baum (wie in VS Code)
 
@@ -203,7 +197,9 @@ function DirChildren({ project, ws, path, depth, refreshKey, changes }: DirProps
               }}
             >
               <span class="tree-twisty">{entry.isDir ? (open ? '▾' : '▸') : ''}</span>
-              <span class="tree-icon">{entry.isDir ? '' : fileIcon(entry.name)}</span>
+              <span class="tree-icon">
+                <FileIcon name={entry.name} isDir={entry.isDir} open={open} />
+              </span>
               <span class={'tree-name' + (gitCls ? ' git-' + gitCls : '')}>{entry.name}</span>
               {entry.isDir && (
                 <button
@@ -248,7 +244,9 @@ function GhostRow({ project, ghost, depth }: { project: Project; ghost: Ghost; d
       onClick={ghost.isDir ? undefined : showDiff}
     >
       <span class="tree-twisty" />
-      <span class="tree-icon">{ghost.isDir ? '' : fileIcon(ghost.name)}</span>
+      <span class="tree-icon">
+        <FileIcon name={ghost.name} isDir={ghost.isDir} />
+      </span>
       <span class="tree-name">{ghost.name}</span>
       <span class="tree-git git-letter deleted">D</span>
     </div>

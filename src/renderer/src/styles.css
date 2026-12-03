@@ -591,11 +591,19 @@ a {
 }
 
 .tree-icon {
-  width: 14px;
+  width: 16px;
+  height: 16px;
   flex: none;
-  color: var(--faint);
-  font-size: 11px;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 2px;
+}
+
+/* gedämpfte Ordner (node_modules, out …) und gelöschte Dateien: Symbol blasser */
+.tree-row.muted .tree-icon,
+.tree-row.ghost .tree-icon {
+  opacity: 0.5;
 }
 
 .tree-row.dir .tree-name {

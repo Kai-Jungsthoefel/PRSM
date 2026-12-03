@@ -41,6 +41,22 @@ write(
   ].join('\n'),
 );
 write('docs/alt.md', '# Alt\n');
+// verschiedene Dateitypen für die Symbole im Dateibaum
+mkdirSync(join(project, 'src'));
+mkdirSync(join(project, 'scripts'));
+for (const [file, text] of Object.entries({
+  'README.md': '# Beispiel\n',
+  'CLAUDE.md': '# Hinweise\n',
+  '.gitignore': 'node_modules/\n',
+  'tsconfig.json': '{}\n',
+  'daten.csv': 'a;b\n',
+  'logo.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>\n',
+  'src/app.ts': 'export {};\n',
+  'src/App.tsx': 'export {};\n',
+  'src/style.css': 'body {}\n',
+  'src/index.html': '<!doctype html>\n',
+  'scripts/build.ps1': 'Write-Output build\n',
+})) write(file, text);
 git('init', '-q', '-b', 'main');
 git('config', 'user.name', 'Testperson');
 git('config', 'user.email', 'test@example.invalid');
@@ -278,6 +294,35 @@ try {
       () => false,
     );
   check(appeared, 'Neue Datei erscheint von selbst im Dateibaum');
+
+  // Farbige Symbole je Dateityp, Ordner offen oder zu
+  await page.click('.tree-row:has-text("src")');
+  await page.click('.tree-row:has-text("scripts")');
+  await page.waitForSelector('.tree-row:has-text("build.ps1")', { timeout: 5000 });
+  const icons = await page.evaluate(() =>
+    Object.fromEntries(
+      [...document.querySelectorAll('.tree-row')].map((r) => [r.querySelector('.tree-name')?.textContent, r.querySelector('.file-icon')?.getAttribute('data-icon')]),
+    ),
+  );
+  const wanted = {
+    src: 'folder-open',
+    'app.ts': 'typescript',
+    'App.tsx': 'react',
+    'style.css': 'css',
+    'index.html': 'html',
+    'build.ps1': 'powershell',
+    'plan.md': 'markdown',
+    'README.md': 'readme',
+    'CLAUDE.md': 'agent',
+    'package.json': 'npm',
+    'tsconfig.json': 'tsconfig',
+    '.gitignore': 'git',
+    'daten.csv': 'table',
+    'logo.svg': 'image',
+    'neu.txt': 'text',
+  };
+  const wrong = Object.entries(wanted).filter(([name, icon]) => icons[name] !== icon);
+  check(wrong.length === 0, 'Dateisymbole nach Typ' + (wrong.length ? ': ' + JSON.stringify(Object.fromEntries(wrong.map(([n]) => [n, icons[n]]))) : ''));
   await page.screenshot({ path: join(outDir, '2-dateibaum-git.png') });
 
   // Git-Seitenleiste

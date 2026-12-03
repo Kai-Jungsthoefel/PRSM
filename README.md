@@ -17,14 +17,14 @@ Ein Fenster für alle Projekte: Terminals, gemerkte Befehle, Dateien und Git. Je
 - **Umbenennen**: Doppelklick auf einen Tab oder F2. Kacheln benennt man per Doppelklick auf ihre Kopfzeile um.
 - **Befehle**: Alles, was du in einem Terminal eintippst, landet automatisch im Verlauf des Projekts, mit Ordner und Erfolg oder Fehler. Mit ☆ merkst du dir einen Befehl unter einem Namen. ▶ startet ihn in einem neuen Tab, ↵ im aktiven Terminal. Skripte aus der `package.json` werden automatisch angeboten.
 - **Suche** (Strg+Umschalt+P): Projekte und gemerkte Befehle aller Projekte, z. B. „glimmis dev“ und Enter.
-- **Dateien**: Dateibaum, ❯_ öffnet ein Terminal im jeweiligen Ordner. Markdown wird schön angezeigt und aktualisiert sich, wenn der Agent die Datei ändert.
+- **Dateien**: Dateibaum mit farbigen Symbolen je Dateityp (TS, JS, React, Markdown, JSON, CSS, HTML, Bilder, PowerShell, Office, Konfiguration …) und farbigen Ordnern für typische Namen wie `src`, `docs` oder `scripts`. ❯_ öffnet ein Terminal im jeweiligen Ordner. Markdown wird schön angezeigt und aktualisiert sich, wenn der Agent die Datei ändert.
+  - Was nicht committet ist, sieht man wie in VS Code auf einen Blick: Dateien bekommen ihren Git-Buchstaben (N neu, M geändert, A hinzugefügt, R umbenannt, ! Konflikt) und ihre Farbe, Ordner mit Änderungen darin einen farbigen Punkt. Gelöschte Dateien stehen durchgestrichen mit D an ihrem alten Platz, ein Klick zeigt die Änderung.
+  - Der Baum fragt alle 3 Sekunden den Git-Status ab. Legt ein Agent Dateien an oder löscht sie, erscheint das ohne Neuladen.
 - **Kommentare für die KI**: Markiere Text in einer Markdown-Datei und klicke auf „✳ Kommentar für die KI“. Der Kommentar landet als `<!-- @ai zu „…“: … -->` in der Datei. „⧉ Prompt für n Kommentare kopieren“ legt einen Prompt in die Zwischenablage, der die Kommentare abarbeiten lässt. Den fügst du in deine laufende Sitzung ein, egal ob Claude Code, Codex, OpenCode oder ein anderes Werkzeug.
 - **Prompts kopieren**: Auch an anderen Stellen kopiert PRSM fertige Prompts, statt selbst eine Sitzung zu starten: Rechtsklick auf eine Datei → „Prompt kopieren: „Schau dir das an““, das Kopiersymbol neben „Änderungen“ im Git-Bereich (committen lassen) und „⧉ Prompt kopieren: Commit erklären“ in den Commit-Details. Die Prompts enthalten vollständige Pfade, damit sie in jeder Sitzung funktionieren.
 - **Git**: Branch, ↑/↓ gegenüber dem Server, geänderte Dateien mit Diff.
   - Der Verlauf ist ein echter Graph: Linien pro Branch, Merge-Punkte, Etiketten für Branch, Server-Branch (☁) und Tag.
   - Der aktuelle Branch leuchtet in der Projektfarbe.
-  - Was nicht committet ist, sieht man wie in VS Code auf einen Blick: Dateien bekommen ihren Git-Buchstaben (N neu, M geändert, A hinzugefügt, R umbenannt, ! Konflikt) und ihre Farbe, Ordner mit Änderungen darin einen farbigen Punkt. Gelöschte Dateien stehen durchgestrichen mit D an ihrem alten Platz, ein Klick zeigt die Änderung.
-  - Der Baum fragt alle 3 Sekunden den Git-Status ab. Legt ein Agent Dateien an oder löscht sie, erscheint das ohne Neuladen.
   - Der große Verlauf (Uhr-Symbol) öffnet sich als Tab. Er enthält Filter, Avatare und Commit-Details mit den geänderten Dateien und ihrem Diff. Nicht committete Änderungen stehen oben.
 
 ## Starten

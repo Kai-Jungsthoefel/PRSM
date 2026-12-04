@@ -205,12 +205,12 @@ export interface PrsmApi {
 }
 
 export const PROJECT_COLORS: { name: string; value: string }[] = [
-  { name: 'Blau', value: '#4c8dff' },
-  { name: 'Grün', value: '#3fb96b' },
+  { name: 'Blue', value: '#4c8dff' },
+  { name: 'Green', value: '#3fb96b' },
   { name: 'Orange', value: '#f08a3c' },
-  { name: 'Lila', value: '#a371f7' },
-  { name: 'Rot', value: '#e5534b' },
-  { name: 'Türkis', value: '#2fbfc9' },
-  { name: 'Gelb', value: '#d9b02a' },
+  { name: 'Purple', value: '#a371f7' },
+  { name: 'Red', value: '#e5534b' },
+  { name: 'Teal', value: '#2fbfc9' },
+  { name: 'Yellow', value: '#d9b02a' },
   { name: 'Pink', value: '#e1609f' },
 ];

@@ -20,9 +20,9 @@ export interface SessionInit {
   title?: string;
 }
 
-/** Zeitpunkt für die Trennlinie unter wiederhergestelltem Inhalt, z. B. „02.12., 17:42“ */
+/** Zeitpunkt für die Trennlinie unter wiederhergestelltem Inhalt, z. B. „02/12, 17:42“ */
 function restoredLabel(savedAt: number): string {
-  return new Date(savedAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return new Date(savedAt).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
 interface SessionHooks {
@@ -198,7 +198,7 @@ export class TerminalSession {
     if (!this.ptyStarted) {
       this.ptyStarted = true;
       // Inhalt vom letzten Mal gibt die Shell selbst aus, mit einer Trennlinie darunter
-      const restore = this.restored && `${this.restored.text}\n──── Stand vom ${restoredLabel(this.restored.savedAt)} ────`;
+      const restore = this.restored && `${this.restored.text}\n──── Saved ${restoredLabel(this.restored.savedAt)} ────`;
       this.restored = undefined;
       void api.ptyCreate({ id: this.id, cwd: this.cwd, cols: this.term.cols, rows: this.term.rows, restore }).then((info) => {
         if (info) this.shell = info.shell;
@@ -287,7 +287,7 @@ export class TerminalSession {
       hooks.closeRequested(this);
       return;
     }
-    this.term.write(`\r\n\x1b[2m[Prozess beendet mit Code ${code} – beliebige Taste schließt den Tab]\x1b[0m\r\n`);
+    this.term.write(`\r\n\x1b[2m[Process exited with code ${code} – press any key to close the tab]\x1b[0m\r\n`);
     hooks.changed();
   }
 

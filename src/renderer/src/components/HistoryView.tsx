@@ -38,7 +38,7 @@ export function useGitData(path: string, visible: boolean, tick: number, limit: 
 
 function formatDate(iso: string): string {
   const d = new Date(iso);
-  return isNaN(d.getTime()) ? iso : d.toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+  return isNaN(d.getTime()) ? iso : d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 function CommitDetailsPanel({ project, hash, onSelect, onClose }: { project: Project; hash: string; onSelect: (h: string) => void; onClose: () => void }) {
@@ -70,14 +70,14 @@ function CommitDetailsPanel({ project, hash, onSelect, onClose }: { project: Pro
     };
   }, [file, details, project.path]);
 
-  if (details === undefined) return <aside class="commit-details"><div class="hint">Lade …</div></aside>;
-  if (details === null) return <aside class="commit-details"><div class="hint">Commit nicht gefunden.</div></aside>;
+  if (details === undefined) return <aside class="commit-details"><div class="hint">Loading …</div></aside>;
+  if (details === null) return <aside class="commit-details"><div class="hint">Commit not found.</div></aside>;
 
   return (
     <aside class="commit-details">
       <div class="cd-head">
         <div class="cd-subject">{details.subject}</div>
-        <button class="icon-btn" title="Schließen" onClick={onClose}>
+        <button class="icon-btn" title="Close" onClick={onClose}>
           <IconClose />
         </button>
       </div>
@@ -91,12 +91,12 @@ function CommitDetailsPanel({ project, hash, onSelect, onClose }: { project: Pro
           </div>
         </div>
         <div class="cd-hashes">
-          <span class="cd-hash" title="Commit-Hash kopieren" onClick={() => (api.clipboardWrite(details.hash), showToast('Hash kopiert.'))}>
+          <span class="cd-hash" title="Copy commit hash" onClick={() => (api.clipboardWrite(details.hash), showToast('Hash copied.'))}>
             <IconCopy size={11} /> {details.hash.slice(0, 10)}
           </span>
-          {details.parents.length > 0 && <span class="cd-label">{details.parents.length > 1 ? 'Eltern' : 'Eltern'}:</span>}
+          {details.parents.length > 0 && <span class="cd-label">{details.parents.length > 1 ? 'Parents' : 'Parent'}:</span>}
           {details.parents.map((p) => (
-            <span key={p} class="cd-parent" onClick={() => onSelect(p)} title="Zum Eltern-Commit springen">
+            <span key={p} class="cd-parent" onClick={() => onSelect(p)} title="Go to parent commit">
               {p.slice(0, 7)}
             </span>
           ))}
@@ -104,14 +104,14 @@ function CommitDetailsPanel({ project, hash, onSelect, onClose }: { project: Pro
         <div class="cd-actions">
           <button
             class="btn small claude copy-explain-prompt"
-            title="Kopiert einen Prompt, der den Commit erklären lässt. In deine laufende KI-Sitzung einfügen."
-            onClick={() => copyPrompt(`Erkläre mir bitte kurz, was Commit ${details.hash.slice(0, 7)} („${details.subject}“) im Repository ${project.path} ändert.`)}
+            title="Copies a prompt that has the commit explained. Paste it into your running AI session."
+            onClick={() => copyPrompt(`Please briefly explain what commit ${details.hash.slice(0, 7)} (“${details.subject}”) in the repository ${project.path} changes.`)}
           >
-            ⧉ Prompt kopieren: Commit erklären
+            ⧉ Copy prompt: explain commit
           </button>
         </div>
         <div class="section-head">
-          <span>Dateien ({details.files.length})</span>
+          <span>Files ({details.files.length})</span>
         </div>
         {details.files.map((f) => {
           const st = statusInfo(f.status);
@@ -133,7 +133,7 @@ function CommitDetailsPanel({ project, hash, onSelect, onClose }: { project: Pro
               <span class="spacer" />
               {file.status !== 'D' && (
                 <button class="btn small" onClick={() => openFile(project.id, joinPath(project.path, file.path))}>
-                  Datei öffnen
+                  Open file
                 </button>
               )}
             </div>
@@ -171,7 +171,7 @@ export function HistoryView({ project, view, visible, gitTick }: { project: Proj
   if (status && !status.isRepo) {
     return (
       <div class="git-history">
-        <div class="file-message">Dieser Ordner ist (noch) kein Git-Repository.</div>
+        <div class="file-message">This folder is not a Git repository (yet).</div>
       </div>
     );
   }
@@ -181,17 +181,17 @@ export function HistoryView({ project, view, visible, gitTick }: { project: Proj
       <div class="history-toolbar">
         {status && (
           <>
-            <span class="hist-branch" title={status.upstream ? `verfolgt ${status.upstream}` : 'kein Branch auf dem Server'}>
+            <span class="hist-branch" title={status.upstream ? `tracks ${status.upstream}` : 'no remote branch'}>
               <IconBranch size={13} /> {status.branch}
             </span>
             {status.ahead > 0 && (
-              <span class="hist-sync ahead" title="Commits, die noch nicht auf dem Server sind">
+              <span class="hist-sync ahead" title="Commits not pushed yet">
                 <IconArrowUp size={12} />
                 {status.ahead}
               </span>
             )}
             {status.behind > 0 && (
-              <span class="hist-sync behind" title="Commits auf dem Server, die du noch nicht hast">
+              <span class="hist-sync behind" title="Commits on the remote that you don't have yet">
                 <IconArrowDown size={12} />
                 {status.behind}
               </span>
@@ -201,21 +201,21 @@ export function HistoryView({ project, view, visible, gitTick }: { project: Proj
         <span class="spacer" />
         <label class="hist-filter">
           <IconSearch size={13} />
-          <input placeholder="Commits filtern …" value={filter} onInput={(e) => setFilter((e.currentTarget as HTMLInputElement).value)} />
+          <input placeholder="Filter commits …" value={filter} onInput={(e) => setFilter((e.currentTarget as HTMLInputElement).value)} />
         </label>
-        <button class="icon-btn" title="Neu laden" onClick={() => void refresh()}>
+        <button class="icon-btn" title="Reload" onClick={() => void refresh()}>
           <IconRefresh />
         </button>
       </div>
       <div class="history-body">
         <div class="history-list">
           {status && status.files.length > 0 && !q && (
-            <div class="hrow wip" onClick={() => togglePanel('git')} title="Im Git-Bereich links ansehen">
+            <div class="hrow wip" onClick={() => togglePanel('git')} title="View in the Git panel on the left">
               <span class="wip-icon">
                 <IconPencil size={12} />
               </span>
               <span class="hrow-subject">
-                {status.files.length} {status.files.length === 1 ? 'Datei' : 'Dateien'} geändert – noch nicht committet
+                {status.files.length} {status.files.length === 1 ? 'file' : 'files'} changed – not committed yet
               </span>
             </div>
           )}
@@ -233,15 +233,15 @@ export function HistoryView({ project, view, visible, gitTick }: { project: Proj
                   <Avatar name={c.author} email={c.email} />
                   <span class="hrow-author-name">{c.author}</span>
                 </span>
-                <span class="hrow-date" title={new Date(c.time * 1000).toLocaleString('de-DE')}>
+                <span class="hrow-date" title={new Date(c.time * 1000).toLocaleString('en-GB')}>
                   {relativeTime(c.time)}
                 </span>
                 <span class="hrow-hash">{c.short}</span>
               </div>
             );
           })}
-          {commits && commits.length === 0 && <div class="hint">Noch keine Commits.</div>}
-          {q && rows.length === 0 && <div class="hint">Keine Treffer.</div>}
+          {commits && commits.length === 0 && <div class="hint">No commits yet.</div>}
+          {q && rows.length === 0 && <div class="hint">No matches.</div>}
         </div>
         {view.selected && <CommitDetailsPanel project={project} hash={view.selected} onSelect={select} onClose={() => select(undefined)} />}
       </div>

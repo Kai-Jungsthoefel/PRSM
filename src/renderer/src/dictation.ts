@@ -14,8 +14,7 @@ import { getSession, type TerminalSession } from './terminals';
 const IS_MAC = api.platform === 'darwin';
 /** Die Taste zum Halten. Mac-Tastaturen haben meist keine rechte Strg-Taste, dafür eine rechte Wahltaste. */
 const HOLD_CODE = IS_MAC ? 'AltRight' : 'ControlRight';
-export const HOLD_KEY = IS_MAC ? 'rechte ⌥-Taste' : 'rechte Strg-Taste';
-export const HOLD_KEY_CAPITAL = HOLD_KEY.charAt(0).toUpperCase() + HOLD_KEY.slice(1);
+export const HOLD_KEY = IS_MAC ? 'right ⌥ key' : 'right Ctrl key';
 
 const RATE = 16000;
 /** so lange muss die Taste allein gehalten werden, bevor die Aufnahme beginnt */
@@ -185,10 +184,10 @@ function closeMic(): void {
 
 function micError(err: unknown): string {
   const name = err instanceof DOMException ? err.name : '';
-  if (name === 'NotAllowedError') return 'Kein Zugriff auf das Mikrofon. Windows-Einstellungen → Datenschutz → Mikrofon: Desktop-Apps zulassen.';
-  if (name === 'NotFoundError') return 'Kein Mikrofon gefunden.';
-  if (name === 'NotReadableError') return 'Das Mikrofon ist gerade von einem anderen Programm belegt.';
-  return 'Mikrofon: ' + errorText(err);
+  if (name === 'NotAllowedError') return 'No access to the microphone. Windows Settings → Privacy → Microphone: allow desktop apps.';
+  if (name === 'NotFoundError') return 'No microphone found.';
+  if (name === 'NotReadableError') return 'The microphone is in use by another program.';
+  return 'Microphone: ' + errorText(err);
 }
 
 // ---------------------------------------------------------------- Audio aufbereiten
@@ -271,7 +270,7 @@ function insert(t: Target | null, text: string): void {
     return;
   }
   api.clipboardWrite(text);
-  showToast('Das Ziel gibt es nicht mehr. Der erkannte Text liegt in der Zwischenablage.');
+  showToast('The target is gone. The recognized text is on the clipboard.');
 }
 
 // ---------------------------------------------------------------- Ablauf
@@ -332,10 +331,10 @@ async function begin(run: number): Promise<void> {
   target = resolveTarget();
   if (!target) {
     cancel();
-    showToast('Wohin mit dem Text? Erst in ein Terminal oder Eingabefeld klicken.');
+    showToast('Where should the text go? Click into a terminal or text field first.');
     return;
   }
-  dictation.targetLabel = target.kind === 'field' ? 'Eingabefeld' : target.session.title;
+  dictation.targetLabel = target.kind === 'field' ? 'text field' : target.session.title;
   dictation.phase = 'recording';
   emit();
 }
@@ -364,7 +363,7 @@ async function finish(): Promise<void> {
     const audio = resample(concat(chunks), m?.ctx.sampleRate ?? RATE, RATE);
     chunks = [];
     if (!hasSpeech(audio)) {
-      showToast('Nichts gehört. Ist das richtige Mikrofon eingestellt?');
+      showToast('Heard nothing. Is the right microphone selected?');
       return;
     }
     const samples = normalize(audio);
@@ -374,10 +373,10 @@ async function finish(): Promise<void> {
     void refreshStatus();
     if (run !== runId) return;
     if (text) insert(t, text);
-    else showToast('Nichts verstanden.');
+    else showToast('Could not understand anything.');
     mark('eingefuegt');
   } catch (err) {
-    showToast('Spracheingabe: ' + errorText(err));
+    showToast('Voice input: ' + errorText(err));
   } finally {
     if (run === runId) reset();
   }
@@ -433,13 +432,13 @@ export async function offerSetup(): Promise<void> {
   offering = true;
   try {
     const ok = await openDialog({
-      title: 'Spracheingabe einrichten?',
+      title: 'Set up voice input?',
       text:
-        `PRSM lädt einmalig das Spracherkennungsmodell Parakeet v3 von NVIDIA herunter (ca. 670 MB, nach ${DATA_DIR}). ` +
-        'Es versteht 25 europäische Sprachen, darunter Deutsch und Englisch, und erkennt die Sprache selbst.\n\n' +
-        'Die Erkennung läuft komplett auf diesem Rechner, auf der Grafikkarte, wenn eine da ist. Keine Aufnahme verlässt ihn.',
+        `PRSM downloads NVIDIA’s Parakeet v3 speech recognition model once (about 670 MB, to ${DATA_DIR}). ` +
+        'It understands 25 European languages, including English and German, and detects the language by itself.\n\n' +
+        'Recognition runs entirely on this computer, on the graphics card if there is one. No recording leaves it.',
       fields: [],
-      okLabel: 'Herunterladen',
+      okLabel: 'Download',
       cancel: true,
     });
     if (ok) void runSetup();
@@ -471,9 +470,9 @@ async function runSetup(): Promise<void> {
     installed = true;
     // gleich laden, damit das erste Diktat nicht warten muss
     api.sttWarmup();
-    showToast(`Spracheingabe ist bereit: ${HOLD_KEY} halten, sprechen, loslassen.`);
+    showToast(`Voice input is ready: hold the ${HOLD_KEY}, speak, release.`);
   } catch (err) {
-    showToast('Einrichtung fehlgeschlagen: ' + errorText(err));
+    showToast('Setup failed: ' + errorText(err));
   } finally {
     dictation.setup = null;
     dictation.phase = 'idle';

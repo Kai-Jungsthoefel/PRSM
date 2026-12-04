@@ -88,7 +88,7 @@ const paneText = (page, index) => page.locator(`${visiblePage} .pane`).nth(index
     await page.waitForFunction(([sel, t]) => document.querySelector(`${sel} .pane.focused .pane-title`)?.textContent === t, [visiblePage, RUNNING], { timeout: 5000 });
 
     // eine Datei in eigenem Tab, danach zurück zum ersten Tab
-    await page.click('.rail-btn:has-text("Dateien")');
+    await page.click('.rail-btn:has-text("Files")');
     await page.click('.tree-row:has-text("notizen.md")');
     await page.waitForSelector('.markdown h1', { timeout: 5000 });
     await page.locator('.tab').first().click();
@@ -142,7 +142,7 @@ if (!failed) {
     });
     await page.waitForTimeout(1500);
     const first = await paneText(page, 0);
-    check(first.includes('gestern-42') && first.includes('Stand vom'), 'Inhalt von gestern steht sichtbar über dem neuen Prompt');
+    check(first.includes('gestern-42') && first.includes('──── Saved '), 'Inhalt von gestern steht sichtbar über dem neuen Prompt');
 
     await waitBelowRestored(page, `${visiblePage} .pane`, RUNNING, { index: 1 });
     await page.waitForTimeout(1000);

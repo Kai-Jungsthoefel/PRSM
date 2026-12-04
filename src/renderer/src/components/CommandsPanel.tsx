@@ -6,22 +6,22 @@ import { openDialog, runCommand, showMenu } from '../store';
 
 function timeAgo(ts: number): string {
   const s = Math.round((Date.now() - ts) / 1000);
-  if (s < 60) return 'gerade';
-  if (s < 3600) return `vor ${Math.round(s / 60)} min`;
-  if (s < 86400) return `vor ${Math.round(s / 3600)} h`;
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
   const d = Math.round(s / 86400);
-  return d === 1 ? 'gestern' : `vor ${d} Tagen`;
+  return d === 1 ? 'yesterday' : `${d} days ago`;
 }
 
 export async function editCommand(project: Project, initial: Partial<SavedCommand>): Promise<void> {
   const values = await openDialog({
-    title: initial.id ? 'Befehl bearbeiten' : 'Befehl merken',
+    title: initial.id ? 'Edit command' : 'Save command',
     fields: [
-      { key: 'name', label: 'Name', value: initial.name ?? '', placeholder: 'z. B. Dev-Server starten' },
-      { key: 'command', label: 'Befehl', value: initial.command ?? '', placeholder: 'npm run dev', mono: true, multiline: true },
-      { key: 'cwd', label: 'Unterordner (leer = Projektordner)', value: initial.cwd ?? '', placeholder: 'z. B. frontend', mono: true },
+      { key: 'name', label: 'Name', value: initial.name ?? '', placeholder: 'e.g. Start dev server' },
+      { key: 'command', label: 'Command', value: initial.command ?? '', placeholder: 'npm run dev', mono: true, multiline: true },
+      { key: 'cwd', label: 'Subfolder (empty = project folder)', value: initial.cwd ?? '', placeholder: 'e.g. frontend', mono: true },
     ],
-    okLabel: 'Speichern',
+    okLabel: 'Save',
   });
   if (!values?.command?.trim()) return;
   await api.saveCommand(project.id, {
@@ -41,10 +41,10 @@ function matches(filter: string, ...texts: string[]): boolean {
 function RunButtons({ onRun }: { onRun: (inActive: boolean) => void }) {
   return (
     <span class="cmd-run-group" onMouseDown={(e) => e.preventDefault()}>
-      <button class="cmd-run" title="In neuem Terminal-Tab starten" onClick={(e) => (e.stopPropagation(), onRun(false))}>
+      <button class="cmd-run" title="Run in a new terminal tab" onClick={(e) => (e.stopPropagation(), onRun(false))}>
         ▶
       </button>
-      <button class="cmd-run secondary" title="Im aktiven Terminal ausführen" onClick={(e) => (e.stopPropagation(), onRun(true))}>
+      <button class="cmd-run secondary" title="Run in the active terminal" onClick={(e) => (e.stopPropagation(), onRun(true))}>
         ↵
       </button>
     </span>
@@ -75,21 +75,21 @@ export function CommandsPanel({ project }: { project: Project }) {
       <div class="panel-head">
         <input
           class="filter"
-          placeholder="Befehle filtern…"
+          placeholder="Filter commands…"
           value={filter}
           onInput={(e) => setFilter((e.currentTarget as HTMLInputElement).value)}
         />
       </div>
       <div class="panel-scroll">
         <div class="section-head">
-          <span>Gemerkt</span>
-          <button class="icon-btn" title="Neuen Befehl merken" onClick={() => void editCommand(project, {})}>
+          <span>Saved</span>
+          <button class="icon-btn" title="Save a new command" onClick={() => void editCommand(project, {})}>
             ＋
           </button>
         </div>
         {saved.length === 0 && (
           <div class="hint">
-            {filter ? 'Keine Treffer.' : 'Noch nichts gemerkt. Befehle aus dem Verlauf mit ☆ übernehmen oder mit ＋ anlegen.'}
+            {filter ? 'No matches.' : 'Nothing saved yet. Save commands from the history with ☆ or add one with ＋.'}
           </div>
         )}
         {saved.map((c) => (
@@ -100,12 +100,12 @@ export function CommandsPanel({ project }: { project: Project }) {
             onContextMenu={(e) => {
               e.preventDefault();
               showMenu(e.clientX, e.clientY, [
-                { label: 'In neuem Tab starten', action: () => runSaved(c, false) },
-                { label: 'Im aktiven Terminal ausführen', action: () => runSaved(c, true) },
-                { label: 'Bearbeiten…', action: () => void editCommand(project, c) },
-                { label: 'Befehl kopieren', action: () => api.clipboardWrite(c.command) },
+                { label: 'Run in new tab', action: () => runSaved(c, false) },
+                { label: 'Run in active terminal', action: () => runSaved(c, true) },
+                { label: 'Edit…', action: () => void editCommand(project, c) },
+                { label: 'Copy command', action: () => api.clipboardWrite(c.command) },
                 { separator: true },
-                { label: 'Löschen', danger: true, action: () => void api.deleteCommand(project.id, c.id) },
+                { label: 'Delete', danger: true, action: () => void api.deleteCommand(project.id, c.id) },
               ]);
             }}
           >
@@ -117,7 +117,7 @@ export function CommandsPanel({ project }: { project: Project }) {
                 {c.cwd && <span class="cmd-cwd"> · in {c.cwd}</span>}
               </span>
             </span>
-            <button class="icon-btn ghost" title="Bearbeiten" onClick={() => void editCommand(project, c)}>
+            <button class="icon-btn ghost" title="Edit" onClick={() => void editCommand(project, c)}>
               ✎
             </button>
           </div>
@@ -126,7 +126,7 @@ export function CommandsPanel({ project }: { project: Project }) {
         {scriptEntries.length > 0 && (
           <>
             <div class="section-head">
-              <span>Aus package.json</span>
+              <span>From package.json</span>
             </div>
             {scriptEntries.map(([name, cmd]) => (
               <div key={name} class="cmd" title={cmd} onDblClick={() => runCommand(project.id, `npm run ${name}`, '', { title: name })}>
@@ -137,7 +137,7 @@ export function CommandsPanel({ project }: { project: Project }) {
                 </span>
                 <button
                   class="icon-btn ghost"
-                  title="Merken"
+                  title="Save"
                   onClick={() => void editCommand(project, { name, command: `npm run ${name}`, cwd: '' })}
                 >
                   ☆
@@ -148,10 +148,10 @@ export function CommandsPanel({ project }: { project: Project }) {
         )}
 
         <div class="section-head">
-          <span>Zuletzt ausgeführt</span>
+          <span>Recently run</span>
         </div>
         {history.length === 0 && (
-          <div class="hint">{filter ? 'Keine Treffer.' : 'Befehle, die du in den Terminals dieses Projekts eintippst, landen automatisch hier.'}</div>
+          <div class="hint">{filter ? 'No matches.' : 'Commands you type in this project’s terminals show up here automatically.'}</div>
         )}
         {history.map((h) => {
           const rel = relativeTo(project.path, h.cwd);
@@ -164,12 +164,12 @@ export function CommandsPanel({ project }: { project: Project }) {
               onContextMenu={(e) => {
                 e.preventDefault();
                 showMenu(e.clientX, e.clientY, [
-                  { label: 'In neuem Tab starten', action: () => runHistory(h, false) },
-                  { label: 'Im aktiven Terminal ausführen', action: () => runHistory(h, true) },
-                  { label: 'Merken…', action: () => void editCommand(project, { name: '', command: h.command, cwd: rel }) },
-                  { label: 'Befehl kopieren', action: () => api.clipboardWrite(h.command) },
+                  { label: 'Run in new tab', action: () => runHistory(h, false) },
+                  { label: 'Run in active terminal', action: () => runHistory(h, true) },
+                  { label: 'Save…', action: () => void editCommand(project, { name: '', command: h.command, cwd: rel }) },
+                  { label: 'Copy command', action: () => api.clipboardWrite(h.command) },
                   { separator: true },
-                  { label: 'Aus Verlauf entfernen', danger: true, action: () => void api.forgetHistory(project.id, h.command) },
+                  { label: 'Remove from history', danger: true, action: () => void api.forgetHistory(project.id, h.command) },
                 ]);
               }}
             >
@@ -180,13 +180,13 @@ export function CommandsPanel({ project }: { project: Project }) {
                   {rel && <span class="cmd-cwd">in {rel} · </span>}
                   {timeAgo(h.lastRun)}
                   {h.count > 1 && ` · ${h.count}×`}
-                  {!h.ok && ' · mit Fehler beendet'}
+                  {!h.ok && ' · failed'}
                 </span>
               </span>
               {!isSaved && (
                 <button
                   class="icon-btn ghost"
-                  title="Merken"
+                  title="Save"
                   onClick={() => void editCommand(project, { name: '', command: h.command, cwd: rel })}
                 >
                   ☆

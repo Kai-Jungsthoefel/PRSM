@@ -14,14 +14,14 @@ export function GitPanel({ project, ws, visible }: { project: Project; ws: Works
   const graph = useMemo(() => buildGraph(commits ?? []), [commits]);
   const lanes = Math.min(graph.lanes, 6);
 
-  if (!status) return <div class="panel-inner"><div class="hint">Lade …</div></div>;
+  if (!status) return <div class="panel-inner"><div class="hint">Loading …</div></div>;
   if (!status.isRepo) {
     return (
       <div class="panel-inner">
         <div class="panel-head row">
           <span class="panel-title">Git</span>
         </div>
-        <div class="hint">Dieser Ordner ist (noch) kein Git-Repository.</div>
+        <div class="hint">This folder is not a Git repository (yet).</div>
       </div>
     );
   }
@@ -29,45 +29,45 @@ export function GitPanel({ project, ws, visible }: { project: Project; ws: Works
   return (
     <div class="panel-inner">
       <div class="panel-head row">
-        <span class="branch" title={status.upstream ? `verfolgt ${status.upstream}` : 'kein Branch auf dem Server'}>
+        <span class="branch" title={status.upstream ? `tracks ${status.upstream}` : 'no remote branch'}>
           <IconBranch size={13} /> {status.branch}
         </span>
         {status.ahead > 0 && (
-          <span class="hist-sync ahead" title="Commits, die noch nicht auf dem Server sind">
+          <span class="hist-sync ahead" title="Commits not pushed yet">
             <IconArrowUp size={12} />
             {status.ahead}
           </span>
         )}
         {status.behind > 0 && (
-          <span class="hist-sync behind" title="Commits auf dem Server, die du noch nicht hast">
+          <span class="hist-sync behind" title="Commits on the remote that you don't have yet">
             <IconArrowDown size={12} />
             {status.behind}
           </span>
         )}
         <span class="spacer" />
-        <button class="icon-btn" title="Großen Verlauf als Tab öffnen" onClick={() => openHistory(project.id)}>
+        <button class="icon-btn" title="Open full history in a tab" onClick={() => openHistory(project.id)}>
           <IconHistory />
         </button>
-        <button class="icon-btn" title="Neu laden" onClick={() => void refresh()}>
+        <button class="icon-btn" title="Reload" onClick={() => void refresh()}>
           <IconRefresh />
         </button>
       </div>
       <div class="panel-scroll">
         <div class="section-head">
-          <span>Änderungen ({status.files.length})</span>
+          <span>Changes ({status.files.length})</span>
           {status.files.length > 0 && (
             <button
               class="icon-btn copy-commit-prompt"
-              title="Prompt kopieren: Änderungen committen lassen"
+              title="Copy prompt: commit these changes"
               onClick={() =>
-                copyPrompt(`Bitte schau dir die aktuellen Änderungen im Repository ${project.path} an und committe sie mit einer passenden Nachricht.`)
+                copyPrompt(`Please look at the current changes in the repository ${project.path} and commit them with a fitting message.`)
               }
             >
               <IconCopy size={12} />
             </button>
           )}
         </div>
-        {status.files.length === 0 && <div class="hint">Alles committet.</div>}
+        {status.files.length === 0 && <div class="hint">Everything committed.</div>}
         {status.files.map((f) => {
           const st = statusLetter(f);
           const untracked = f.index === '?';
@@ -77,13 +77,13 @@ export function GitPanel({ project, ws, visible }: { project: Project; ws: Works
             <div
               key={f.path}
               class="git-file"
-              title={`${f.path} – ${st.label}${f.index !== ' ' && f.index !== '?' ? ' (vorgemerkt)' : ''}`}
+              title={`${f.path} – ${st.label}${f.index !== ' ' && f.index !== '?' ? ' (staged)' : ''}`}
               onClick={() => openDiff(project.id, { type: 'file', file: f.path, untracked })}
               onContextMenu={(e) => {
                 e.preventDefault();
                 showMenu(e.clientX, e.clientY, [
-                  { label: 'Änderungen anzeigen', action: () => openDiff(project.id, { type: 'file', file: f.path, untracked }) },
-                  { label: 'Datei öffnen', disabled: st.letter === 'D', action: () => openFile(project.id, joinPath(project.path, f.path)) },
+                  { label: 'Show changes', action: () => openDiff(project.id, { type: 'file', file: f.path, untracked }) },
+                  { label: 'Open file', disabled: st.letter === 'D', action: () => openFile(project.id, joinPath(project.path, f.path)) },
                   { label: `Show in ${FILE_MANAGER}`, action: () => api.revealInExplorer(joinPath(project.path, f.path)) },
                 ]);
               }}
@@ -96,12 +96,12 @@ export function GitPanel({ project, ws, visible }: { project: Project; ws: Works
         })}
 
         <div class="section-head">
-          <span>Verlauf</span>
-          <button class="icon-btn" title="Großen Verlauf als Tab öffnen" onClick={() => openHistory(project.id)}>
+          <span>History</span>
+          <button class="icon-btn" title="Open full history in a tab" onClick={() => openHistory(project.id)}>
             <IconHistory size={13} />
           </button>
         </div>
-        {commits && commits.length === 0 && <div class="hint">Noch keine Commits.</div>}
+        {commits && commits.length === 0 && <div class="hint">No commits yet.</div>}
         <div class="mini-log">
           {graph.rows.map((row) => {
             const c = row.commit;
@@ -117,7 +117,7 @@ export function GitPanel({ project, ws, visible }: { project: Project; ws: Works
                   <RefBadges refs={c.refs} />
                   <span class="mini-subject">{c.subject}</span>
                 </span>
-                <span class="mini-date">{relativeTime(c.time).replace(/^vor /, '')}</span>
+                <span class="mini-date">{relativeTime(c.time).replace(/ ago$/, '')}</span>
               </div>
             );
           })}

@@ -247,14 +247,14 @@ async function handleCloseRequest(): Promise<void> {
       const one = running.length === 1;
       const list = running.map((r) => `• ${r.command}  (${projectById(r.projectId)?.name ?? '?'})`).join('\n');
       const ok = await openDialog({
-        title: 'PRSM schließen?',
+        title: 'Close PRSM?',
         text:
-          `Noch ${one ? 'läuft' : 'laufen'}:\n${list}\n\n` +
+          `Still running:\n${list}\n\n` +
           (one
-            ? 'Der Befehl wird beendet. Beim nächsten Start steht er wieder in der Eingabezeile, Enter startet ihn neu.'
-            : 'Die Befehle werden beendet. Beim nächsten Start stehen sie wieder in der Eingabezeile, Enter startet sie neu.'),
+            ? 'The command will be stopped. Next time it is back on the command line; press Enter to run it again.'
+            : 'The commands will be stopped. Next time they are back on the command line; press Enter to run them again.'),
         fields: [],
-        okLabel: 'Schließen',
+        okLabel: 'Close',
         danger: true,
       });
       if (!ok) {
@@ -320,7 +320,7 @@ export async function addProjectFromPicker(): Promise<void> {
 export async function addProjectFromPath(path: string): Promise<void> {
   const project = await api.addProject(path);
   if (!project) {
-    showToast('Das ist kein Ordner.');
+    showToast('That is not a folder.');
     return;
   }
   state.projects = await api.getProjects();
@@ -331,10 +331,10 @@ export async function removeProject(id: string): Promise<void> {
   const project = projectById(id);
   if (!project) return;
   const ok = await openDialog({
-    title: `„${project.name}“ aus der Liste entfernen?`,
-    text: 'Der Ordner selbst bleibt unangetastet. Gemerkte Befehle und der Verlauf dieses Projekts gehen verloren.',
+    title: `Remove “${project.name}” from the list?`,
+    text: 'The folder itself stays untouched. Saved commands and the history of this project will be lost.',
     fields: [],
-    okLabel: 'Entfernen',
+    okLabel: 'Remove',
     danger: true,
   });
   if (!ok) return;
@@ -651,7 +651,7 @@ export function viewTitle(view: View): string {
     case 'diff':
       return view.source.type === 'file' ? `Δ ${baseName(view.source.file)}` : `Commit ${view.source.hash.slice(0, 7)}`;
     case 'history':
-      return 'Git-Verlauf';
+      return 'Git history';
   }
 }
 
@@ -693,7 +693,7 @@ export function runCommand(projectId: string, command: string, cwdRel: string, o
       session.focus();
       return;
     }
-    showToast('Das aktive Terminal ist beschäftigt – Befehl läuft in einem neuen Tab.');
+    showToast('The active terminal is busy – running the command in a new tab.');
   }
   openTerminal(projectId, { cwd, command, title: opts.title });
 }
@@ -701,7 +701,7 @@ export function runCommand(projectId: string, command: string, cwdRel: string, o
 /** Legt einen Prompt in die Zwischenablage, zum Einfügen in die laufende KI-Sitzung (egal welches Werkzeug). */
 export function copyPrompt(prompt: string): void {
   api.clipboardWrite(prompt);
-  showToast('Prompt kopiert – in deine KI-Sitzung einfügen.');
+  showToast('Prompt copied – paste it into your AI session.');
 }
 
 // ---------------------------------------------------------------- Oberfläche

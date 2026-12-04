@@ -252,7 +252,7 @@ try {
   await page.screenshot({ path: join(outDir, '1-kacheln.png') });
 
   // Dateien + Markdown
-  await page.click('.rail-btn:has-text("Dateien")');
+  await page.click('.rail-btn:has-text("Files")');
   await page.click('.tree-row:has-text("docs")');
   await page.click('.tree-row:has-text("plan.md")');
   await page.waitForSelector('.markdown h1', { timeout: 5000 });
@@ -274,8 +274,8 @@ try {
 
   // Kopierknopf: der Prompt für die Kommentare landet in der Zwischenablage
   const copyButton = page.locator('.copy-prompt');
-  check((await copyButton.textContent())?.includes('2 Kommentare') ?? false, 'Kopierknopf zählt die Kommentare');
-  const commentsPrompt = await copiedBy(copyButton, 'Bitte arbeite');
+  check((await copyButton.textContent())?.includes('2 comments') ?? false, 'Kopierknopf zählt die Kommentare');
+  const commentsPrompt = await copiedBy(copyButton, 'Please work through');
   check(commentsPrompt.includes('<!-- @ai … -->') && commentsPrompt.includes(join('docs', 'plan.md')), 'Prompt für Kommentare kopiert: ' + commentsPrompt);
 
   // Nicht committete Änderungen im Dateibaum: Buchstabe an Dateien, Punkt am Ordner, Gelöschtes durchgestrichen
@@ -360,7 +360,7 @@ try {
   check(true, 'Diff im Commit-Detail');
   check((await page.locator('.hrow.wip').count()) === 1, 'Nicht committete Änderungen werden angezeigt');
   await page.screenshot({ path: join(outDir, '3-git-verlauf.png') });
-  const explainPrompt = await copiedBy(page.locator('.copy-explain-prompt'), 'Erkläre mir');
+  const explainPrompt = await copiedBy(page.locator('.copy-explain-prompt'), 'Please briefly explain');
   check(explainPrompt.includes('Suche zusammengeführt') && explainPrompt.includes('Beispielprojekt'), 'Prompt „Commit erklären“ kopiert: ' + explainPrompt);
 
   // Suche

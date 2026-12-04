@@ -12,7 +12,7 @@ const COMMENT_START = /<!--\s*@ai\b/;
 
 /** Prompt für eine laufende KI-Sitzung (egal welches Werkzeug), der die Kommentare einer Datei abarbeiten lässt. */
 export function commentsPrompt(path: string): string {
-  return `Bitte arbeite die Kommentare der Form <!-- @ai … --> in ${path} ab und entferne jeden Kommentar, sobald er erledigt ist.`;
+  return `Please work through the comments of the form <!-- @ai … --> in ${path} and remove each comment once it is done.`;
 }
 
 let currentBaseDir = '';
@@ -77,7 +77,7 @@ export function insertComment(src: string, at: number, quote: string, text: stri
   const clean = text.replace(/-->/g, '-- >').trim();
   const q = quote.replace(/\s+/g, ' ').replace(/-->/g, '-- >').trim();
   const shortQuote = q.length > 80 ? q.slice(0, 77) + '…' : q;
-  const comment = shortQuote ? `<!-- @ai zu „${shortQuote}“: ${clean} -->` : `<!-- @ai: ${clean} -->`;
+  const comment = shortQuote ? `<!-- @ai on "${shortQuote}": ${clean} -->` : `<!-- @ai: ${clean} -->`;
   const before = src.slice(0, at);
   const after = src.slice(at);
   // Genau eine Leerzeile vor und nach dem Kommentar, egal wie viele schon da sind

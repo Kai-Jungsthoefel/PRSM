@@ -34,18 +34,18 @@ const expect = (label, actual, wanted) => {
 
 const src = 'Absatz eins.\n\n<!-- @ai: alt -->\n\n## Titel\n';
 expect('Kommentar zwischen Blöcken', md.insertComment(src, 'Absatz eins.'.length, 'eins', 'neu'),
-  'Absatz eins.\n\n<!-- @ai zu „eins“: neu -->\n\n<!-- @ai: alt -->\n\n## Titel\n');
+  'Absatz eins.\n\n<!-- @ai on "eins": neu -->\n\n<!-- @ai: alt -->\n\n## Titel\n');
 expect('Kommentar am Dateiende', md.insertComment('Text\n', 5, '', 'ende'), 'Text\n\n<!-- @ai: ende -->\n');
 expect('Kommentar ohne Zeilenumbruch am Ende', md.insertComment('Text', 4, '', 'x'), 'Text\n\n<!-- @ai: x -->\n');
 expect('--> im Text wird entschärft', md.insertComment('A', 1, '', 'a --> b'), 'A\n\n<!-- @ai: a -- > b -->\n');
 const withComment = 'A\n\n<!-- @ai: x -->\n\nB\n';
 const start = withComment.indexOf('<!--');
 expect('Kommentar entfernen', md.removeRange(withComment, start, withComment.indexOf('-->') + 3), 'A\n\nB\n');
-expect('Kommentare zählen', md.countComments(withComment + '<!-- @ai zu „y“: z -->'), 2);
+expect('Kommentare zählen', md.countComments(withComment + '<!-- @ai on "y": z -->'), 2);
 expect('Kommentare werden als Kommentar angezeigt, andere HTML-Kommentare nicht',
-  md.parseBlocks('A\n\n<!-- @ai: eins -->\n\n<!-- nur eine Notiz -->\n\n<!-- @ai zu „A“: zwei -->\n', '').filter((b) => b.kind === 'comment').map((b) => b.text).join(' | '),
-  'eins | zu „A“: zwei');
+  md.parseBlocks('A\n\n<!-- @ai: eins -->\n\n<!-- nur eine Notiz -->\n\n<!-- @ai on "A": zwei -->\n\n<!-- @ai zu „B“: alt -->\n', '').filter((b) => b.kind === 'comment').map((b) => b.text).join(' | '),
+  'eins | on "A": zwei | zu „B“: alt');
 expect('Prompt nennt Form und Pfad', md.commentsPrompt('C:\\p\\plan.md'),
-  'Bitte arbeite die Kommentare der Form <!-- @ai … --> in C:\\p\\plan.md ab und entferne jeden Kommentar, sobald er erledigt ist.');
+  'Please work through the comments of the form <!-- @ai … --> in C:\\p\\plan.md and remove each comment once it is done.');
 
 process.exit(failed ? 1 : 0);

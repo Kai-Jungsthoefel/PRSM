@@ -14,7 +14,7 @@ import {
   useStore,
   workspaceOf,
 } from '../store';
-import { HOLD_KEY, HOLD_KEY_CAPITAL, isSttInstalled, offerSetup, sttBackend } from '../dictation';
+import { HOLD_KEY, isSttInstalled, offerSetup, sttBackend } from '../dictation';
 import { viewsOf } from '../layout';
 import { getSession } from '../terminals';
 
@@ -28,12 +28,12 @@ export function projectMenu(project: Project, x: number, y: number): void {
   const isOpen = !!workspaceOf(project.id);
   showMenu(x, y, [
     {
-      label: 'Umbenennen…',
+      label: 'Rename…',
       action: async () => {
         const values = await openDialog({
-          title: 'Projekt umbenennen',
+          title: 'Rename project',
           fields: [{ key: 'name', label: 'Name', value: project.name }],
-          okLabel: 'Speichern',
+          okLabel: 'Save',
         });
         if (values?.name?.trim()) void api.updateProject(project.id, { name: values.name });
       },
@@ -45,13 +45,13 @@ export function projectMenu(project: Project, x: number, y: number): void {
         pick: () => void api.updateProject(project.id, { color: c.value }),
       })),
     },
-    { label: project.pinned ? 'Nicht mehr anheften' : 'Anheften', action: () => void api.updateProject(project.id, { pinned: !project.pinned }) },
+    { label: project.pinned ? 'Unpin' : 'Pin', action: () => void api.updateProject(project.id, { pinned: !project.pinned }) },
     { separator: true },
     { label: `Show in ${FILE_MANAGER}`, action: () => api.openWithDefaultApp(project.path) },
-    { label: 'Pfad kopieren', action: () => api.clipboardWrite(project.path) },
+    { label: 'Copy path', action: () => api.clipboardWrite(project.path) },
     { separator: true },
-    { label: 'Projekt schließen', hint: 'beendet seine Terminals', disabled: !isOpen, action: () => closeProject(project.id) },
-    { label: 'Aus Liste entfernen…', danger: true, action: () => void removeProject(project.id) },
+    { label: 'Close project', hint: 'stops its terminals', disabled: !isOpen, action: () => closeProject(project.id) },
+    { label: 'Remove from list…', danger: true, action: () => void removeProject(project.id) },
   ]);
 }
 
@@ -85,7 +85,7 @@ function shortcutList(): string {
     `${keys('Mod+Shift+B')}  Toggle sidebar`,
     IS_MAC ? '⌘C / ⌘V  In the terminal: copy / paste (⌃C interrupts)' : 'Ctrl+C / Ctrl+V  In the terminal: copy (with selection) / paste',
     'Right-click in the terminal  Copy or paste',
-    `Hold ${HOLD_KEY}  Voice input (releasing inserts the text)`,
+    `Hold the ${HOLD_KEY}  Voice input (releasing inserts the text)`,
   ].join('\n');
 }
 
@@ -94,21 +94,21 @@ function settingsMenu(x: number, y: number): void {
     ...systemItems(),
     isSttInstalled()
       ? {
-          label: 'Spracheingabe ist eingerichtet',
-          hint: sttBackend() || `${HOLD_KEY} halten`,
+          label: 'Voice input is set up',
+          hint: sttBackend() || `hold the ${HOLD_KEY}`,
           action: () =>
             showToast(
-              `${HOLD_KEY_CAPITAL} halten, sprechen, loslassen: Der Text landet im aktiven Terminal oder Eingabefeld.` +
-                (sttBackend() ? ` Die Erkennung läuft auf: ${sttBackend()}.` : ''),
+              `Hold the ${HOLD_KEY}, speak, release: the text goes into the active terminal or text field.` +
+                (sttBackend() ? ` Recognition runs on: ${sttBackend()}.` : ''),
             ),
         }
-      : { label: 'Spracheingabe einrichten…', hint: 'lokal, ca. 670 MB', action: () => void offerSetup() },
+      : { label: 'Set up voice input…', hint: 'local, about 670 MB', action: () => void offerSetup() },
     { separator: true },
     {
-      label: 'Tastenkürzel anzeigen',
+      label: 'Show keyboard shortcuts',
       action: () =>
         void openDialog({
-          title: 'Tastenkürzel',
+          title: 'Keyboard shortcuts',
           text: shortcutList(),
           fields: [],
           okLabel: 'OK',
@@ -139,7 +139,7 @@ function ProjectItem({ project, active, index }: { project: Project; active: boo
         <span class="proj-path">{shortPath(project.path)}</span>
       </span>
       {running > 0 && (
-        <span class="proj-badge" title={`${running} laufende Befehle`}>
+        <span class="proj-badge" title={`${running} running ${running === 1 ? 'command' : 'commands'}`}>
           {running}
         </span>
       )}
@@ -158,8 +158,8 @@ export function Sidebar() {
   return (
     <nav class="sidebar">
       <div class="sb-section-head">
-        <span>Offen</span>
-        <button class="icon-btn" title="Projektordner hinzufügen" onClick={() => void addProjectFromPicker()}>
+        <span>Open</span>
+        <button class="icon-btn" title="Add project folder" onClick={() => void addProjectFromPicker()}>
           ＋
         </button>
       </div>
@@ -167,12 +167,12 @@ export function Sidebar() {
         {open.map((p, i) => (
           <ProjectItem key={p.id} project={p} active={p.id === s.activeProjectId} index={i} />
         ))}
-        {open.length === 0 && <div class="sb-empty">Noch nichts offen</div>}
+        {open.length === 0 && <div class="sb-empty">Nothing open yet</div>}
       </div>
       {rest.length > 0 && (
         <>
           <div class="sb-section-head">
-            <span>Zuletzt</span>
+            <span>Recent</span>
           </div>
           <div class="sb-list sb-recent">
             {rest.map((p) => (
@@ -183,11 +183,11 @@ export function Sidebar() {
       )}
       <div class="sb-footer">
         <button class="sb-footer-btn" onClick={() => void addProjectFromPicker()}>
-          ＋ Ordner öffnen
+          ＋ Open folder
         </button>
         <button
           class="icon-btn"
-          title="Einrichtung"
+          title="Setup"
           onClick={(e) => {
             const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
             settingsMenu(r.left, r.top - 8);

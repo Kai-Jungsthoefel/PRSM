@@ -41,7 +41,7 @@ export async function gitStatus(cwd: string): Promise<GitStatus> {
       const info = /\[(.*)\]$/.exec(head)?.[1] ?? '';
       const refs = head.replace(/\s*\[.*\]$/, '');
       const [branch = '', upstream = ''] = refs.split('...');
-      status.branch = branch === 'HEAD (no branch)' ? 'losgelöster HEAD' : branch;
+      status.branch = branch === 'HEAD (no branch)' ? 'detached HEAD' : branch;
       status.upstream = upstream;
       status.ahead = Number(/ahead (\d+)/.exec(info)?.[1] ?? 0);
       status.behind = Number(/behind (\d+)/.exec(info)?.[1] ?? 0);
@@ -137,7 +137,7 @@ export async function gitCommitDetails(cwd: string, hash: string): Promise<GitCo
 }
 
 export async function gitCommitFileDiff(cwd: string, hash: string, parent: string, file: GitChangedFile): Promise<string> {
-  if (!HASH_RE.test(hash) || (parent && !HASH_RE.test(parent))) return 'Ungültiger Commit';
+  if (!HASH_RE.test(hash) || (parent && !HASH_RE.test(parent))) return 'Invalid commit';
   const paths = file.oldPath ? [file.oldPath, file.path] : [file.path];
   const args = parent ? ['diff', '-M', parent, hash, '--', ...paths] : ['show', '--format=', hash, '--', ...paths];
   return git(cwd, args).catch((e: Error) => e.message);
@@ -149,9 +149,9 @@ export async function gitDiff(cwd: string, file: string, untracked: boolean): Pr
       const text = await readFile(join(cwd, file), 'utf8');
       const lines = text.replace(/\r\n/g, '\n').split('\n');
       if (lines[lines.length - 1] === '') lines.pop();
-      return [`Neue Datei: ${file}`, `@@ -0,0 +1,${lines.length} @@`, ...lines.map((l) => '+' + l)].join('\n');
+      return [`New file: ${file}`, `@@ -0,0 +1,${lines.length} @@`, ...lines.map((l) => '+' + l)].join('\n');
     } catch (e) {
-      return `Datei kann nicht gelesen werden: ${(e as Error).message}`;
+      return `Cannot read file: ${(e as Error).message}`;
     }
   }
   try {
@@ -163,8 +163,8 @@ export async function gitDiff(cwd: string, file: string, untracked: boolean): Pr
 }
 
 export async function gitShow(cwd: string, hash: string): Promise<string> {
-  if (!/^[0-9a-f]{4,40}$/i.test(hash)) return 'Ungültiger Commit';
-  return git(cwd, ['show', '--stat', '--patch', '--format=commit %H%nAutor:  %an <%ae>%nDatum:  %ad%n%n%w(0,4,4)%B', hash]).catch(
+  if (!/^[0-9a-f]{4,40}$/i.test(hash)) return 'Invalid commit';
+  return git(cwd, ['show', '--stat', '--patch', '--format=commit %H%nAuthor: %an <%ae>%nDate:   %ad%n%n%w(0,4,4)%B', hash]).catch(
     (e: Error) => e.message,
   );
 }

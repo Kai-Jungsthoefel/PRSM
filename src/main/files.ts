@@ -17,12 +17,12 @@ const PASTE_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
  */
 async function pasteDir(): Promise<string> {
   if (process.platform !== 'linux') {
-    const dir = join(normalizePath(tmpdir()), 'prsm-bilder');
+    const dir = join(normalizePath(tmpdir()), 'prsm-images');
     await mkdir(dir, { recursive: true });
     return dir;
   }
   const uid = process.getuid?.() ?? -1;
-  const dir = process.env.XDG_RUNTIME_DIR ? join(process.env.XDG_RUNTIME_DIR, 'prsm-bilder') : join(tmpdir(), `prsm-bilder-${uid}`);
+  const dir = process.env.XDG_RUNTIME_DIR ? join(process.env.XDG_RUNTIME_DIR, 'prsm-images') : join(tmpdir(), `prsm-images-${uid}`);
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const info = await lstat(dir);
   if (!info.isDirectory() || info.uid !== uid) throw new Error(`${dir} is not owned by you`);
@@ -40,7 +40,7 @@ export async function savePastedImage(png: Buffer): Promise<string> {
   const pad = (n: number): string => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
   for (let i = 1; ; i++) {
-    const file = join(dir, `bild-${stamp}${i > 1 ? '-' + i : ''}.png`);
+    const file = join(dir, `image-${stamp}${i > 1 ? '-' + i : ''}.png`);
     try {
       await writeFile(file, png, { flag: 'wx' });
       return file;

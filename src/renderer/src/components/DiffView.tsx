@@ -25,11 +25,11 @@ export function DiffView({ project, source }: { project: Project; source: DiffSo
         <span class="spacer" />
         {source.type === 'file' && (
           <button class="btn small" onClick={() => openFile(project.id, joinPath(project.path, source.file))}>
-            Datei öffnen
+            Open file
           </button>
         )}
         <button class="btn small" onClick={() => setReloadKey((k) => k + 1)}>
-          Neu laden
+          Reload
         </button>
       </div>
       <pre class="diff-view">

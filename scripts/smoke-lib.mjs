@@ -82,4 +82,4 @@ export function waitBelowRestored(page, selector, text, { index = 0, timeout = 2
 }
 
 /** Path of a pasted image file in the terminal text */
-export const PASTED_IMAGE = /(?:[A-Za-z]:\\|\/)[^"\s]*?prsm-bilder[\w-]*[\\/]bild-[\d_-]+\.png/;
+export const PASTED_IMAGE = /(?:[A-Za-z]:\\|\/)[^"\s]*?prsm-images[\w-]*[\\/]image-[\d_-]+\.png/;

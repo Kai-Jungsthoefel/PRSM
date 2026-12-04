@@ -83,7 +83,7 @@ async function download(url: string, dest: string, expected: { sha256: string },
   const part = dest + '.part';
   // net.fetch nutzt den Netzwerkstapel von Chromium, also auch den Proxy aus den Systemeinstellungen
   const res = await net.fetch(url);
-  if (!res.ok || !res.body) throw new Error(`Download fehlgeschlagen (HTTP ${res.status})`);
+  if (!res.ok || !res.body) throw new Error(`Download failed (HTTP ${res.status})`);
   const hash = createHash('sha256');
   const count = new Transform({
     transform(chunk: Buffer, _enc, cb) {
@@ -94,7 +94,7 @@ async function download(url: string, dest: string, expected: { sha256: string },
   });
   try {
     await pipeline(Readable.fromWeb(res.body as unknown as NodeReadableStream<Uint8Array>), count, createWriteStream(part));
-    if (hash.digest('hex') !== expected.sha256) throw new Error('Prüfsumme stimmt nicht, der Download ist beschädigt oder verändert');
+    if (hash.digest('hex') !== expected.sha256) throw new Error('Checksum mismatch: the download is damaged or was modified');
     await renameRetry(part, dest);
   } finally {
     await rmRetry(part);
@@ -112,8 +112,8 @@ function cleanTranscript(raw: string): string {
 /** Liest aus den nativen Meldungen, worauf das Modell rechnet. */
 function backendFromLog(line: string): string | null {
   const gpu = /using (Vulkan|Metal)\d* backend/i.exec(line);
-  if (gpu) return `Grafikkarte (${gpu[1]})`;
-  if (/no GPU found/i.test(line)) return 'Prozessor';
+  if (gpu) return `GPU (${gpu[1]})`;
+  if (/no GPU found/i.test(line)) return 'CPU';
   return null;
 }
 
@@ -169,8 +169,8 @@ export class SpeechToText {
   }
 
   async transcribe(samples: Float32Array): Promise<string> {
-    if (!modelInstalled()) throw new Error('Die Spracheingabe ist noch nicht eingerichtet.');
-    if (!(samples instanceof Float32Array) || samples.length < RATE / 10 || samples.length > RATE * MAX_SECONDS) throw new Error('Ungültige Aufnahme.');
+    if (!modelInstalled()) throw new Error('Voice input is not set up yet.');
+    if (!(samples instanceof Float32Array) || samples.length < RATE / 10 || samples.length > RATE * MAX_SECONDS) throw new Error('Invalid recording.');
     try {
       return cleanTranscript(await this.request(samples));
     } catch (err) {
@@ -257,7 +257,7 @@ export class SpeechToText {
   private async startWorker(): Promise<Worker> {
     const variant = this.chooseVariant();
     const proc = utilityProcess.fork(join(__dirname, 'stt-worker.js'), [], {
-      serviceName: 'PRSM Spracherkennung',
+      serviceName: 'PRSM speech recognition',
       stdio: 'pipe',
       // macOS: die nativen Bibliotheken von whisper.node sind nicht mit PRSM signiert
       allowLoadingUnsignedLibraries: true,
@@ -286,7 +286,7 @@ export class SpeechToText {
       if (msg.type === 'ready') onReady();
       else if (msg.type === 'result' && msg.id !== undefined) this.pending.get(msg.id)?.resolve(msg.text ?? '');
       else if (msg.type === 'error') {
-        const err = new Error(msg.message || 'Unbekannter Fehler der Spracherkennung');
+        const err = new Error(msg.message || 'Unknown speech recognition error');
         if (msg.id !== undefined) this.pending.get(msg.id)?.reject(err);
         else onFail(err);
       }
@@ -305,14 +305,14 @@ export class SpeechToText {
       }
       const last = worker.log.trim().split(/\r?\n/).slice(-2).join(' · ');
       const err = crashed
-        ? new WorkerCrashed(`Die Spracherkennung ist abgestürzt (Code ${code})${variant === 'vulkan' ? ', wohl im Grafiktreiber. PRSM rechnet ab jetzt auf dem Prozessor.' : last ? ': ' + last : '.'}`)
-        : new Error('Die Spracherkennung wurde beendet.');
+        ? new WorkerCrashed(`Speech recognition crashed (code ${code})${variant === 'vulkan' ? ', probably in the graphics driver. PRSM uses the CPU from now on.' : last ? ': ' + last : '.'}`)
+        : new Error('Speech recognition was stopped.');
       onFail(err);
       for (const p of this.pending.values()) p.reject(err);
     });
 
     proc.once('spawn', () => proc.postMessage({ type: 'init', modelPath, variant, threads }));
-    const timeout = setTimeout(() => onFail(new Error('Die Spracherkennung ist nicht rechtzeitig gestartet.')), START_TIMEOUT_MS);
+    const timeout = setTimeout(() => onFail(new Error('Speech recognition did not start in time.')), START_TIMEOUT_MS);
     try {
       await ready;
     } catch (err) {

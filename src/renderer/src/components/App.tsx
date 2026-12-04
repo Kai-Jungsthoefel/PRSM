@@ -112,7 +112,7 @@ export function App() {
         )}
         <span class="titlebar-spacer" />
         <button class="titlebar-btn" title={`Search commands & projects (${keys('Mod+Shift+P')})`} onClick={() => setPaletteOpen(true)}>
-          ⌕ Suchen…
+          ⌕ Search…
         </button>
       </header>
       <div class="body">
@@ -125,7 +125,7 @@ export function App() {
           {!ws && s.ready && <Welcome />}
         </main>
       </div>
-      {dragging && <div class="drop-hint">Ordner loslassen, um ihn als Projekt zu öffnen</div>}
+      {dragging && <div class="drop-hint">Drop the folder to open it as a project</div>}
       {s.paletteOpen && <Palette />}
       <MenuHost />
       <DialogHost />

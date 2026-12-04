@@ -128,18 +128,18 @@ function entryMenu(project: Project, entry: DirEntry, x: number, y: number): voi
   const rel = relativeTo(project.path, entry.path) || '.';
   showMenu(x, y, [
     ...(entry.isDir
-      ? [{ label: 'Terminal hier öffnen', action: () => openTerminal(project.id, { cwd: entry.path }) }]
+      ? [{ label: 'Open terminal here', action: () => openTerminal(project.id, { cwd: entry.path }) }]
       : [
-          { label: 'Öffnen', action: () => openFile(project.id, entry.path) },
-          { label: 'Mit Standard-App öffnen', action: () => api.openWithDefaultApp(entry.path) },
+          { label: 'Open', action: () => openFile(project.id, entry.path) },
+          { label: 'Open with default app', action: () => api.openWithDefaultApp(entry.path) },
           { label: 'Open terminal in folder', action: () => openTerminal(project.id, { cwd: dirName(entry.path) }) },
         ]),
     { label: `Show in ${FILE_MANAGER}`, action: () => api.revealInExplorer(entry.path) },
     { separator: true },
-    { label: 'Relativen Pfad kopieren', action: () => api.clipboardWrite(rel) },
-    { label: 'Vollständigen Pfad kopieren', action: () => api.clipboardWrite(entry.path) },
+    { label: 'Copy relative path', action: () => api.clipboardWrite(rel) },
+    { label: 'Copy full path', action: () => api.clipboardWrite(entry.path) },
     { separator: true },
-    { label: 'Prompt kopieren: „Schau dir das an“', hint: rel, action: () => copyPrompt(`Schau dir bitte ${entry.path} an.`) },
+    { label: 'Copy prompt: “Take a look at this”', hint: rel, action: () => copyPrompt(`Please take a look at ${entry.path}.`) },
   ]);
 }
 
@@ -205,7 +205,7 @@ function DirChildren({ project, ws, path, depth, refreshKey, changes }: DirProps
               {entry.isDir && (
                 <button
                   class="tree-action"
-                  title="Terminal hier öffnen"
+                  title="Open terminal here"
                   onClick={(e) => {
                     e.stopPropagation();
                     openTerminal(project.id, { cwd: entry.path });
@@ -216,7 +216,7 @@ function DirChildren({ project, ws, path, depth, refreshKey, changes }: DirProps
               )}
               {fileChange && <span class={'tree-git git-letter ' + fileChange.cls}>{fileChange.letter}</span>}
               {dirChange && (
-                <span class={'tree-git-dot ' + dirChange.cls} title={`${dirChange.count} nicht committete ${dirChange.count === 1 ? 'Änderung' : 'Änderungen'} darin`}>
+                <span class={'tree-git-dot ' + dirChange.cls} title={`${dirChange.count} uncommitted ${dirChange.count === 1 ? 'change' : 'changes'} inside`}>
                   ●
                 </span>
               )}
@@ -227,7 +227,7 @@ function DirChildren({ project, ws, path, depth, refreshKey, changes }: DirProps
       })}
       {rows.length === 0 && (
         <div class="tree-empty" style={{ paddingLeft: `${22 + depth * 14}px` }}>
-          leer
+          empty
         </div>
       )}
     </>
@@ -241,7 +241,7 @@ function GhostRow({ project, ghost, depth }: { project: Project; ghost: Ghost; d
     <div
       class={'tree-row ghost' + (ghost.isDir ? ' dir' : '')}
       style={{ paddingLeft: `${8 + depth * 14}px` }}
-      title={ghost.isDir ? `${ghost.path} – gelöschter Ordner (${ghost.count} ${ghost.count === 1 ? 'Datei' : 'Dateien'})` : `${ghost.path} – gelöscht, Klick zeigt die Änderung`}
+      title={ghost.isDir ? `${ghost.path} – deleted folder (${ghost.count} ${ghost.count === 1 ? 'file' : 'files'})` : `${ghost.path} – deleted, click to see the change`}
       onClick={ghost.isDir ? undefined : showDiff}
     >
       <span class="tree-twisty" />
@@ -261,15 +261,15 @@ export function FilesPanel({ project, ws, visible }: { project: Project; ws: Wor
   return (
     <div class="panel-inner">
       <div class="panel-head row">
-        <span class="panel-title">Dateien</span>
+        <span class="panel-title">Files</span>
         <span class="spacer" />
-        <button class="icon-btn" title="Terminal im Projektordner" onClick={() => openTerminal(project.id)}>
+        <button class="icon-btn" title="Terminal in the project folder" onClick={() => openTerminal(project.id)}>
           ❯_
         </button>
-        <button class="icon-btn" title="Alles einklappen" onClick={() => (ws.expanded.clear(), notify())}>
+        <button class="icon-btn" title="Collapse all" onClick={() => (ws.expanded.clear(), notify())}>
           ⊟
         </button>
-        <button class="icon-btn" title="Neu laden" onClick={() => setRefreshKey((k) => k + 1)}>
+        <button class="icon-btn" title="Reload" onClick={() => setRefreshKey((k) => k + 1)}>
           ⟳
         </button>
       </div>

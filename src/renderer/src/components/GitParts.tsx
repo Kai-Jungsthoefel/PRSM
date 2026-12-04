@@ -48,12 +48,12 @@ export function RefBadges({ refs }: { refs: GitRef[] }) {
       {refBadges(refs).map((b) => {
         const title =
           b.kind === 'head'
-            ? `aktueller Branch ${b.name}${b.synced ? ' – auf dem Server auf demselben Stand' : ''}`
+            ? `current branch ${b.name}${b.synced ? ' – up to date with the remote' : ''}`
             : b.kind === 'branch'
-              ? `Branch ${b.name}${b.synced ? ' – auf dem Server auf demselben Stand' : ''}`
+              ? `branch ${b.name}${b.synced ? ' – up to date with the remote' : ''}`
               : b.kind === 'remote'
-                ? `Branch auf dem Server: ${b.name}`
-                : `Tag ${b.name}`;
+                ? `remote branch ${b.name}`
+                : `tag ${b.name}`;
         return (
           <span key={b.kind + b.name} class={'ref ref-' + b.kind} title={title}>
             {b.kind === 'tag' ? <IconTag size={11} /> : b.kind === 'remote' ? <IconCloud size={11} /> : b.name === 'HEAD' ? <IconCommit size={11} /> : <IconBranch size={11} />}
@@ -79,13 +79,13 @@ function lineClass(line: string): string {
   if (line.startsWith('+')) return 'add';
   if (line.startsWith('-')) return 'del';
   if (line.startsWith('@@')) return 'hunk';
-  if (/^(diff |index |commit |Autor:|Datum:|new file|deleted file|similarity|rename |Neue Datei:)/.test(line)) return 'meta';
+  if (/^(diff |index |commit |Author:|Date:|new file|deleted file|similarity|rename |New file:)/.test(line)) return 'meta';
   return '';
 }
 
 export function DiffText({ text }: { text: string | null }) {
-  if (text === null) return <div class="diff-empty">Lade …</div>;
-  if (text.trim() === '') return <div class="diff-empty">Keine Unterschiede.</div>;
+  if (text === null) return <div class="diff-empty">Loading …</div>;
+  if (text.trim() === '') return <div class="diff-empty">No differences.</div>;
   return (
     <>
       {text.split('\n').map((line, i) => (
@@ -99,19 +99,19 @@ export function DiffText({ text }: { text: string | null }) {
 
 /** Buchstabe, Farbe und Beschreibung einer nicht committeten Datei (Git-Bereich und Dateibaum). */
 export function statusLetter(f: GitFile): { letter: string; cls: string; label: string } {
-  if (f.index === '?' && f.work === '?') return { letter: 'N', cls: 'added', label: 'neu (noch nicht in Git)' };
+  if (f.index === '?' && f.work === '?') return { letter: 'N', cls: 'added', label: 'new (not in Git yet)' };
   const c = f.index !== ' ' ? f.index : f.work;
   switch (c) {
     case 'M':
-      return { letter: 'M', cls: 'modified', label: 'geändert' };
+      return { letter: 'M', cls: 'modified', label: 'modified' };
     case 'A':
-      return { letter: 'A', cls: 'added', label: 'hinzugefügt' };
+      return { letter: 'A', cls: 'added', label: 'added' };
     case 'D':
-      return { letter: 'D', cls: 'deleted', label: 'gelöscht' };
+      return { letter: 'D', cls: 'deleted', label: 'deleted' };
     case 'R':
-      return { letter: 'R', cls: 'renamed', label: 'umbenannt' };
+      return { letter: 'R', cls: 'renamed', label: 'renamed' };
     case 'U':
-      return { letter: '!', cls: 'deleted', label: 'Konflikt' };
+      return { letter: '!', cls: 'deleted', label: 'conflict' };
     default:
       return { letter: c, cls: '', label: c };
   }
@@ -120,15 +120,15 @@ export function statusLetter(f: GitFile): { letter: string; cls: string; label: 
 export function statusInfo(status: string): { label: string; cls: string; letter: string } {
   switch (status) {
     case 'A':
-      return { label: 'hinzugefügt', cls: 'added', letter: 'A' };
+      return { label: 'added', cls: 'added', letter: 'A' };
     case 'D':
-      return { label: 'gelöscht', cls: 'deleted', letter: 'D' };
+      return { label: 'deleted', cls: 'deleted', letter: 'D' };
     case 'R':
-      return { label: 'umbenannt', cls: 'renamed', letter: 'R' };
+      return { label: 'renamed', cls: 'renamed', letter: 'R' };
     case 'C':
-      return { label: 'kopiert', cls: 'renamed', letter: 'C' };
+      return { label: 'copied', cls: 'renamed', letter: 'C' };
     case 'M':
-      return { label: 'geändert', cls: 'modified', letter: 'M' };
+      return { label: 'modified', cls: 'modified', letter: 'M' };
     default:
       return { label: status, cls: '', letter: status };
   }

@@ -1,7 +1,7 @@
 import { HOLD_KEY, toggleDictation, useDictation } from '../dictation';
 import { IconMic } from './icons';
 
-const mb = (bytes: number): string => Math.round(bytes / 1e6).toLocaleString('de-DE');
+const mb = (bytes: number): string => Math.round(bytes / 1e6).toLocaleString('en-GB');
 
 /** Sprachpegel (RMS) auf 0…1 für den Balken; Sprache liegt grob zwischen 0,02 und 0,3. */
 const levelScale = (rms: number): number => Math.min(1, Math.sqrt(rms) * 2.2);
@@ -21,7 +21,7 @@ export function MicButton() {
       // nimmt dem Terminal den Fokus nicht weg
       onMouseDown={(e) => e.preventDefault()}
       class={'pane-btn mic' + (recording ? ' recording' : '') + (busy ? ' busy' : '')}
-      title={recording ? 'Aufnahme beenden und Text einfügen (Esc bricht ab)' : `Spracheingabe: klicken oder die ${HOLD_KEY} gedrückt halten`}
+      title={recording ? 'Stop recording and insert text (Esc cancels)' : `Voice input: click, or hold the ${HOLD_KEY}`}
       onClick={toggleDictation}
     >
       <IconMic size={14} />
@@ -38,13 +38,13 @@ export function DictationIndicator() {
     return (
       <div class="dictation setup">
         <span class="dictation-spinner" />
-        <span class="dictation-text">Spracheingabe wird eingerichtet: lade das Sprachmodell …</span>
+        <span class="dictation-text">Setting up voice input: downloading the speech model …</span>
         <span class="dictation-bar">
           <span style={{ width: `${pct}%` }} />
         </span>
         {p && p.total > 0 && (
           <span class="dictation-meta">
-            {pct} % · {mb(p.received)} von {mb(p.total)} MB
+            {pct} % · {mb(p.received)} of {mb(p.total)} MB
           </span>
         )}
       </div>
@@ -54,7 +54,7 @@ export function DictationIndicator() {
     return (
       <div class="dictation busy">
         <span class="dictation-spinner" />
-        <span class="dictation-text">Wird erkannt …</span>
+        <span class="dictation-text">Recognizing …</span>
         <span class="dictation-meta">→ {d.targetLabel}</span>
       </div>
     );
@@ -63,12 +63,12 @@ export function DictationIndicator() {
   return (
     <div class="dictation recording">
       <span class="dictation-dot" />
-      <span class="dictation-text">Aufnahme {formatSeconds(d.seconds)}</span>
+      <span class="dictation-text">Recording {formatSeconds(d.seconds)}</span>
       <span class="dictation-level">
         <span style={{ transform: `scaleX(${levelScale(d.level)})` }} />
       </span>
       <span class="dictation-meta">
-        → {d.targetLabel} · {d.via === 'key' ? 'loslassen fügt ein' : 'klicken fügt ein, Esc bricht ab'}
+        → {d.targetLabel} · {d.via === 'key' ? 'release to insert' : 'click to insert, Esc cancels'}
       </span>
     </div>
   );

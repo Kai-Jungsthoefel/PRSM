@@ -31,7 +31,7 @@ async function handle(msg: Request): Promise<void> {
       await ctx.transcribeData(new Float32Array(16000), { maxThreads: threads }).promise;
       port.postMessage({ type: 'ready', ms: Date.now() - start });
     } else {
-      if (!ctx) throw new Error('Die Spracherkennung ist noch nicht geladen.');
+      if (!ctx) throw new Error('Speech recognition is not loaded yet.');
       const start = Date.now();
       const result = await ctx.transcribeData(msg.samples, { maxThreads: threads }).promise;
       port.postMessage({ type: 'result', id: msg.id, text: result.result, ms: Date.now() - start });

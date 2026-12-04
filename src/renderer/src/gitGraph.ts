@@ -117,15 +117,15 @@ export function refBadges(refs: GitRef[]): RefBadge[] {
 
 export function relativeTime(unixSeconds: number): string {
   const s = Math.max(0, Math.round(Date.now() / 1000 - unixSeconds));
-  if (s < 60) return 'gerade eben';
-  if (s < 3600) return `vor ${Math.round(s / 60)} Min.`;
-  if (s < 86400) return `vor ${Math.round(s / 3600)} Std.`;
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
   const days = Math.round(s / 86400);
-  if (days === 1) return 'gestern';
-  if (days < 7) return `vor ${days} Tagen`;
+  if (days === 1) return 'yesterday';
+  if (days < 7) return `${days} days ago`;
   const date = new Date(unixSeconds * 1000);
   const sameYear = date.getFullYear() === new Date().getFullYear();
-  return date.toLocaleDateString('de-DE', sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
+  return date.toLocaleDateString('en-GB', sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 export function initials(name: string): string {

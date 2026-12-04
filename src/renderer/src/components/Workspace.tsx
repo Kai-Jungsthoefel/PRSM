@@ -41,8 +41,8 @@ import { HistoryView } from './HistoryView';
 import { IconBranch, IconClose, IconFile, IconFolder, IconHistory, IconPlay, IconPlus, IconPopOut, IconSplitDown, IconSplitRight, IconTerminal } from './icons';
 
 const PANELS: { kind: PanelKind; label: string }[] = [
-  { kind: 'commands', label: 'Befehle' },
-  { kind: 'files', label: 'Dateien' },
+  { kind: 'commands', label: 'Commands' },
+  { kind: 'files', label: 'Files' },
   { kind: 'git', label: 'Git' },
 ];
 
@@ -66,7 +66,7 @@ function ViewIcon({ view }: { view: View }) {
   if (view.kind === 'terminal') {
     const s = getSession(view.id);
     if (s?.exited) return <span class="view-icon exited">■</span>;
-    if (s?.isAgent) return <span class="view-icon claude" title="KI-Agent läuft">✳</span>;
+    if (s?.isAgent) return <span class="view-icon claude" title="AI agent running">✳</span>;
     return (
       <span class={'view-icon' + (s?.running ? ' running' : '')}>
         <IconTerminal size={12} />
@@ -127,7 +127,7 @@ function InlineRename({ value, onDone }: { value: string; onDone: (v: string | n
       ref={ref}
       class="inline-rename"
       defaultValue={value}
-      placeholder="automatisch"
+      placeholder="automatic"
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
@@ -189,12 +189,12 @@ function DropLayer({ ws, tab, view }: { ws: Workspace; tab: Tab; view: View }) {
 function paneMenu(ws: Workspace, tab: Tab, view: View, x: number, y: number, rename: () => void): void {
   const multi = viewsOf(tab.root).length > 1;
   showMenu(x, y, [
-    ...(view.kind === 'terminal' ? [{ label: 'Umbenennen…', action: rename }] : []),
+    ...(view.kind === 'terminal' ? [{ label: 'Rename…', action: rename }] : []),
     { label: 'New terminal to the right', hint: keys('Mod+Shift+D'), action: () => (focusView(ws.projectId, tab.id, view.id), splitTerminal(ws.projectId, 'right')) },
     { label: 'New terminal below', hint: keys('Mod+Shift+U'), action: () => (focusView(ws.projectId, tab.id, view.id), splitTerminal(ws.projectId, 'bottom')) },
     { separator: true },
-    { label: 'In eigenen Tab verschieben', disabled: !multi, action: () => detachView(ws.projectId, view.id) },
-    { label: 'Schließen', action: () => closeView(ws.projectId, view.id) },
+    { label: 'Move to its own tab', disabled: !multi, action: () => detachView(ws.projectId, view.id) },
+    { label: 'Close', action: () => closeView(ws.projectId, view.id) },
   ]);
 }
 
@@ -214,7 +214,7 @@ function Pane({ project, ws, tab, view, visible, multi }: { project: Project; ws
         <div
           class="pane-header"
           draggable={!renaming}
-          title="Ziehen, um die Kachel zu verschieben · Doppelklick zum Umbenennen"
+          title="Drag to move the pane · double-click to rename"
           onDragStart={(e) => {
             e.dataTransfer?.setData(DRAG_TYPE, view.id);
             if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
@@ -246,7 +246,7 @@ function Pane({ project, ws, tab, view, visible, multi }: { project: Project; ws
           <button onMouseDown={noFocus} class="pane-btn" title={`Split down (${keys('Mod+Shift+U')})`} onClick={() => (focusView(ws.projectId, tab.id, view.id), splitTerminal(ws.projectId, 'bottom'))}>
             <IconSplitDown size={12} />
           </button>
-          <button onMouseDown={noFocus} class="pane-btn" title="In eigenen Tab verschieben" onClick={() => detachView(ws.projectId, view.id)}>
+          <button onMouseDown={noFocus} class="pane-btn" title="Move to its own tab" onClick={() => detachView(ws.projectId, view.id)}>
             <IconPopOut size={12} />
           </button>
           <button onMouseDown={noFocus} class="pane-btn close" title={`Close pane (${keys('Mod+Shift+W')})`} onClick={() => closeView(ws.projectId, view.id)}>
@@ -315,12 +315,12 @@ function LayoutView({ project, ws, tab, node, visible, multi }: { project: Proje
 
 function tabMenu(ws: Workspace, tab: Tab, x: number, y: number): void {
   showMenu(x, y, [
-    { label: 'Umbenennen', hint: 'F2 / Doppelklick', action: () => startRenameTab(tab.id) },
+    { label: 'Rename', hint: 'F2 / double-click', action: () => startRenameTab(tab.id) },
     { label: 'New terminal to the right', hint: keys('Mod+Shift+D'), action: () => (activateTab(ws.projectId, tab.id), splitTerminal(ws.projectId, 'right')) },
     { label: 'New terminal below', hint: keys('Mod+Shift+U'), action: () => (activateTab(ws.projectId, tab.id), splitTerminal(ws.projectId, 'bottom')) },
     { separator: true },
-    { label: 'Schließen', action: () => closeTab(ws.projectId, tab.id) },
-    { label: 'Andere schließen', action: () => ws.tabs.filter((t) => t.id !== tab.id).forEach((t) => closeTab(ws.projectId, t.id)) },
+    { label: 'Close', action: () => closeTab(ws.projectId, tab.id) },
+    { label: 'Close others', action: () => ws.tabs.filter((t) => t.id !== tab.id).forEach((t) => closeTab(ws.projectId, t.id)) },
   ]);
 }
 
@@ -367,7 +367,7 @@ function TabBar({ ws }: { ws: Workspace }) {
               (dropIndex === i ? ' drop-before' : '') +
               (dropIndex === i + 1 && i === ws.tabs.length - 1 ? ' drop-after' : '')
             }
-            title={tab.name ? `${tab.name} – ${viewTitle(focused)}` : 'Doppelklick zum Umbenennen · ziehen zum Andocken'}
+            title={tab.name ? `${tab.name} – ${viewTitle(focused)}` : 'Double-click to rename · drag to dock'}
             draggable={!renaming}
             onDragStart={(e) => {
               e.dataTransfer?.setData(DRAG_TYPE, tab.id);
@@ -408,14 +408,14 @@ function TabBar({ ws }: { ws: Workspace }) {
               <span class="tab-title">{tabTitle(tab)}</span>
             )}
             {views.length > 1 && (
-              <span class="tab-count" title={`${views.length} Kacheln`}>
+              <span class="tab-count" title={`${views.length} panes`}>
                 {views.length}
               </span>
             )}
             <button
               onMouseDown={noFocus}
               class="tab-close"
-              title="Tab schließen"
+              title="Close tab"
               onClick={(e) => {
                 e.stopPropagation();
                 closeTab(ws.projectId, tab.id);

@@ -144,11 +144,11 @@ function DialogForm({ dialog }: { dialog: NonNullable<ReturnType<typeof useStore
             )}
           </label>
         ))}
-        {dialog.fields.some((f) => f.multiline) && <p class="dialog-note">Enter speichert · Umschalt+Enter neue Zeile</p>}
+        {dialog.fields.some((f) => f.multiline) && <p class="dialog-note">Enter saves · Shift+Enter new line</p>}
         <div class="dialog-buttons">
           {dialog.fields.length > 0 || dialog.danger || dialog.cancel ? (
             <button type="button" class="btn" onClick={() => finishDialog(null)}>
-              Abbrechen
+              Cancel
             </button>
           ) : null}
           <button type="submit" class={'btn ' + (dialog.danger ? 'danger' : 'primary')}>

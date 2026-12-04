@@ -51,7 +51,7 @@ export function Palette() {
         label: p.name,
         detail: shortPath(p.path),
         color: p.color,
-        kind: 'Projekt',
+        kind: 'Project',
         rank: p.lastOpened / 1e13,
         run: () => activateProject(p.id),
       });
@@ -61,7 +61,7 @@ export function Palette() {
           label: `${p.name} › ${c.name}`,
           detail: (c.cwd ? c.cwd + ' › ' : '') + c.command,
           color: p.color,
-          kind: 'Befehl',
+          kind: 'Command',
           rank: (p.id === active ? 2 : 1) + p.lastOpened / 1e13,
           run: () => runCommand(p.id, c.command, c.cwd, { title: c.name }),
         });
@@ -72,9 +72,9 @@ export function Palette() {
           out.push({
             key: 'h' + h.command + h.cwd,
             label: h.command,
-            detail: `${p.name} · Verlauf${rel ? ' · ' + rel : ''}`,
+            detail: `${p.name} · History${rel ? ' · ' + rel : ''}`,
             color: p.color,
-            kind: 'Verlauf',
+            kind: 'History',
             rank: 0.5 + h.lastRun / 1e14,
             run: () => runCommand(p.id, h.command, rel),
           });
@@ -82,7 +82,7 @@ export function Palette() {
       }
     }
     if (active) out.push({ key: 'a-term', label: 'New terminal', detail: keys('Mod+Shift+T'), color: '#8b93a1', kind: 'Action', rank: 0.1, run: () => openTerminal(active) });
-    out.push({ key: 'a-add', label: 'Projektordner öffnen …', detail: '', color: '#8b93a1', kind: 'Aktion', rank: 0, run: () => void addProjectFromPicker() });
+    out.push({ key: 'a-add', label: 'Open project folder …', detail: '', color: '#8b93a1', kind: 'Action', rank: 0, run: () => void addProjectFromPicker() });
     return out;
   }, [s.projects, s.activeProjectId]);
 
@@ -112,7 +112,7 @@ export function Palette() {
         <input
           ref={inputRef}
           class="pal-input"
-          placeholder="Projekt oder Befehl suchen … (z. B. „glimmis dev“)"
+          placeholder="Search projects or commands … (e.g. “myapp dev”)"
           value={query}
           onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
           onKeyDown={(e) => {
@@ -147,9 +147,9 @@ export function Palette() {
               <span class="pal-kind">{item.kind}</span>
             </div>
           ))}
-          {filtered.length === 0 && <div class="hint">Nichts gefunden.</div>}
+          {filtered.length === 0 && <div class="hint">Nothing found.</div>}
         </div>
-        {state.projects.length > 0 && <div class="pal-foot">↑↓ wählen · Enter ausführen · Esc schließen</div>}
+        {state.projects.length > 0 && <div class="pal-foot">↑↓ select · Enter run · Esc close</div>}
       </div>
     </div>
   );

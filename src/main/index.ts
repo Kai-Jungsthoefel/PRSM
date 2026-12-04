@@ -182,8 +182,8 @@ function registerIpc(): void {
   });
   ipcMain.handle('projects:pick', async () => {
     const result = mainWindow
-      ? await dialog.showOpenDialog(mainWindow, { title: 'Projektordner wählen', properties: ['openDirectory'] })
-      : await dialog.showOpenDialog({ title: 'Projektordner wählen', properties: ['openDirectory'] });
+      ? await dialog.showOpenDialog(mainWindow, { title: 'Choose project folder', properties: ['openDirectory'] })
+      : await dialog.showOpenDialog({ title: 'Choose project folder', properties: ['openDirectory'] });
     const folder = result.filePaths[0];
     return result.canceled || !folder ? null : store.addProject(folder);
   });

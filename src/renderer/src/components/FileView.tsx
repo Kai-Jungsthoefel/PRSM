@@ -50,8 +50,8 @@ export function FileView({ project, path }: Props) {
       <button class="btn small" title={`Show in ${FILE_MANAGER}`} onClick={() => api.revealInExplorer(path)}>
         {FILE_MANAGER[0]!.toUpperCase() + FILE_MANAGER.slice(1)}
       </button>
-      <button class="btn small" title="Mit Standard-App öffnen" onClick={() => api.openWithDefaultApp(path)}>
-        Extern öffnen
+      <button class="btn small" title="Open with default app" onClick={() => api.openWithDefaultApp(path)}>
+        Open externally
       </button>
     </div>
   );
@@ -71,10 +71,10 @@ export function FileView({ project, path }: Props) {
   if (content.kind !== 'text') {
     const msg =
       content.kind === 'missing'
-        ? 'Die Datei gibt es nicht (mehr).'
+        ? 'The file does not exist (anymore).'
         : content.kind === 'binary'
-          ? 'Binärdatei – kann hier nicht angezeigt werden.'
-          : `Datei ist zu groß (${Math.round(content.size / 1024 / 1024)} MB).`;
+          ? 'Binary file – cannot be shown here.'
+          : `File is too large (${Math.round(content.size / 1024 / 1024)} MB).`;
     return (
       <div class="file-view">
         {toolbar()}
@@ -147,10 +147,10 @@ function MarkdownView({ project, path, text, eol, toolbar }: MdProps) {
   const addComment = async (quote: string, at: number): Promise<void> => {
     setSelection(null);
     const values = await openDialog({
-      title: 'Kommentar für die KI',
-      text: quote ? `Zu: „${quote.length > 160 ? quote.slice(0, 157) + '…' : quote}“` : undefined,
-      fields: [{ key: 'text', label: 'Was soll die KI hier tun?', value: '', multiline: true, placeholder: 'z. B. Abschnitt kürzen, Beispiel ergänzen …' }],
-      okLabel: 'Kommentar einfügen',
+      title: 'Comment for the AI',
+      text: quote ? `On: “${quote.length > 160 ? quote.slice(0, 157) + '…' : quote}”` : undefined,
+      fields: [{ key: 'text', label: 'What should the AI do here?', value: '', multiline: true, placeholder: 'e.g. shorten this section, add an example …' }],
+      okLabel: 'Insert comment',
     });
     if (!values?.text?.trim()) return;
     const fresh = await api.readFile(path);
@@ -188,17 +188,17 @@ function MarkdownView({ project, path, text, eol, toolbar }: MdProps) {
         {toolbar(
           <>
             <button class="btn small" onClick={() => setEditing(null)}>
-              Abbrechen
+              Cancel
             </button>
             <button
               class="btn small primary"
               onClick={async () => {
                 await save(editing);
                 setEditing(null);
-                showToast('Gespeichert.');
+                showToast('Saved.');
               }}
             >
-              Speichern
+              Save
             </button>
           </>,
         )}
@@ -212,7 +212,7 @@ function MarkdownView({ project, path, text, eol, toolbar }: MdProps) {
               e.preventDefault();
               await save(editing);
               setEditing(null);
-              showToast('Gespeichert.');
+              showToast('Saved.');
             }
           }}
         />
@@ -224,20 +224,20 @@ function MarkdownView({ project, path, text, eol, toolbar }: MdProps) {
     <div class="file-view">
       {toolbar(
         <>
-          <button class="btn small" title="Kommentar am Dateiende" onClick={() => void addComment('', text.length)}>
-            ＋ Kommentar
+          <button class="btn small" title="Comment at the end of the file" onClick={() => void addComment('', text.length)}>
+            ＋ Comment
           </button>
           {comments > 0 && (
             <button
               class="btn small claude copy-prompt"
-              title="Kopiert einen Prompt, der die Kommentare abarbeiten lässt. In deine laufende KI-Sitzung einfügen."
+              title="Copies a prompt that has the comments worked through. Paste it into your running AI session."
               onClick={() => copyPrompt(commentsPrompt(path))}
             >
-              ⧉ Prompt für {comments} {comments === 1 ? 'Kommentar' : 'Kommentare'} kopieren
+              ⧉ Copy prompt for {comments} {comments === 1 ? 'comment' : 'comments'}
             </button>
           )}
           <button class="btn small" onClick={() => setEditing(text)}>
-            Bearbeiten
+            Edit
           </button>
         </>,
       )}
@@ -248,7 +248,7 @@ function MarkdownView({ project, path, text, eol, toolbar }: MdProps) {
               <div key={`c${b.start}`} class="md-comment">
                 <span class="md-comment-icon">✳</span>
                 <span class="md-comment-text">{b.text}</span>
-                <button class="icon-btn ghost" title="Kommentar entfernen" onClick={() => void removeComment(b.start, b.end)}>
+                <button class="icon-btn ghost" title="Remove comment" onClick={() => void removeComment(b.start, b.end)}>
                   ✕
                 </button>
               </div>
@@ -256,7 +256,7 @@ function MarkdownView({ project, path, text, eol, toolbar }: MdProps) {
               <div key={`b${b.start}`} class="md-block" data-end={b.end} dangerouslySetInnerHTML={{ __html: b.html }} />
             ),
           )}
-          {blocks.length === 0 && <p class="muted">Leere Datei.</p>}
+          {blocks.length === 0 && <p class="muted">Empty file.</p>}
         </article>
         {selection && (
           <button
@@ -265,7 +265,7 @@ function MarkdownView({ project, path, text, eol, toolbar }: MdProps) {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => void addComment(selection.quote, selection.at)}
           >
-            ✳ Kommentar für die KI
+            ✳ Comment for the AI
           </button>
         )}
       </div>

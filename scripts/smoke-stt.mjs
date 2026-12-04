@@ -110,12 +110,12 @@ async function terminalTextWithHit(page) {
     await page.keyboard.up(HOLD);
     const title = await page.locator('.dialog h2').textContent().catch(() => '');
     const buttons = await page.locator('.dialog .dialog-buttons button').allTextContents();
-    check(title === 'Spracheingabe einrichten?' && buttons.includes('Abbrechen') && buttons.includes('Herunterladen'), 'Halten ohne Modell bietet die Einrichtung an: ' + JSON.stringify(buttons));
+    check(title === 'Set up voice input?' && buttons.includes('Cancel') && buttons.includes('Download'), 'Halten ohne Modell bietet die Einrichtung an: ' + JSON.stringify(buttons));
     await page.keyboard.press('Escape');
     await page.waitForSelector('.dialog', { state: 'detached', timeout: 2000 });
 
     await page.click('.sb-footer .icon-btn');
-    check((await page.locator('.menu-item:has-text("Spracheingabe einrichten")').count()) === 1, '⚙-Menü bietet die Einrichtung an');
+    check((await page.locator('.menu-item:has-text("Set up voice input")').count()) === 1, '⚙-Menü bietet die Einrichtung an');
     await page.keyboard.press('Escape');
 
     check(errors.length === 0, 'Keine Fehler in der Konsole' + (errors.length ? ': ' + errors.join(' | ') : ''));
@@ -247,7 +247,7 @@ if (!sttReady) {
         for (const end = Date.now() + 60000; !(await backendOf(cpu.page)) && Date.now() < end; ) await cpu.page.waitForTimeout(300);
         const result = await dictate(cpu.page, holdMs, () => terminalTextWithHit(cpu.page));
         const backend = await backendOf(cpu.page);
-        check(hits(result.text) > 0 && backend === 'Prozessor', `Ohne Grafikkarte: Diktat auf dem Prozessor (${result.ms} ms nach dem Loslassen, ${backend})`);
+        check(hits(result.text) > 0 && backend === 'CPU', `Ohne Grafikkarte: Diktat auf dem Prozessor (${result.ms} ms nach dem Loslassen, ${backend})`);
         check(cpu.errors.length === 0, 'Keine Fehler in der Konsole' + (cpu.errors.length ? ': ' + cpu.errors.join(' | ') : ''));
       } catch (e) {
         check(false, 'Prozessor: ' + e.message);

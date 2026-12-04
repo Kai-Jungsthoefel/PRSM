@@ -39,13 +39,22 @@ jobs:
 
       - run: npm ci
 
+      # shell: bash runs with pipefail, so the step still fails when npm test does
       - name: npm test
         if: runner.os != 'Linux'
-        run: npm test
+        shell: bash
+        run: npm test 2>&1 | tee test-output.log
 
       - name: npm test (virtual display)
         if: runner.os == 'Linux'
-        run: xvfb-run -a npm test
+        shell: bash
+        run: xvfb-run -a npm test 2>&1 | tee test-output.log
+
+      # Failed checks as an annotation of the run: unlike the log, it can be read without signing in
+      - name: Report failed checks
+        if: failure() && hashFiles('test-output.log') != ''
+        shell: bash
+        run: node scripts/ci-annotate.mjs test-output.log
 
       - uses: actions/upload-artifact@v7
         if: always()

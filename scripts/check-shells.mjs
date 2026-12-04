@@ -107,7 +107,12 @@ async function runShell(label, { env: extraEnv = {}, login, kind }) {
   });
   let data = '';
   let exitCode = null;
-  term.onData((d) => (data += d));
+  term.onData((d) => {
+    data += d;
+    // A real terminal answers cursor position queries (ESC[6n); PSReadLine on macOS and Linux waits for
+    // the answer and would otherwise read the typed keys as one. On Windows ConPTY answers itself.
+    if (!isWindows) for (const _ of d.matchAll(/\x1b\[6n/g)) term.write('\x1b[1;1R');
+  });
   term.onExit((e) => (exitCode = e.exitCode));
   const messages = () => [...data.matchAll(OSC)].map((m) => ({ kind: m[1], text: decode(m[2]), at: m.index }));
   const inputs = () => messages().filter((m) => m.kind === 'input').length;
@@ -147,7 +152,8 @@ async function runShell(label, { env: extraEnv = {}, login, kind }) {
     let r = await type(echo);
     const run = r.msgs.find((m) => m.kind === 'run');
     const cmd = r.msgs.find((m) => m.kind === 'cmd');
-    check(r.ok && data.includes('prsm-42'), `${label}: command runs`);
+    // ConPTY passes OSC messages on at once but paints the text a frame later
+    check(r.ok && (await wait(() => data.includes('prsm-42'), 3000)), `${label}: command runs`);
     // bash 3.2 (macOS) has no PS0 and doesn't report the input line
     const oldBash = kind === 'bash' && /^3\./.test(execFileSync(launch.file, ['-c', 'echo $BASH_VERSION'], { encoding: 'utf8' }).trim());
     if (!oldBash) check(run?.text === echo, `${label}: reports the input line on Enter: ${JSON.stringify(run?.text)}`);

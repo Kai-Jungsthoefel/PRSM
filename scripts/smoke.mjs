@@ -208,7 +208,23 @@ try {
   await page.dblclick('.tab.active .tab-title');
   await page.fill('.tab .inline-rename', 'Server');
   await page.keyboard.press('Enter');
-  check((await page.locator('.tab.active .tab-title').textContent()) === 'Server', 'Tab umbenannt');
+  const renamed = await page
+    .waitForFunction(() => document.querySelector('.tab.active .tab-title')?.textContent === 'Server', null, { timeout: 3000 })
+    .then(() => true, () => false);
+  check(
+    renamed,
+    'Tab umbenannt' +
+      (renamed
+        ? ''
+        : ': ' +
+          JSON.stringify(
+            await page.evaluate(() => ({
+              title: document.querySelector('.tab.active .tab-title')?.textContent,
+              input: document.querySelector('.tab .inline-rename')?.value ?? null,
+              focus: document.activeElement?.className,
+            })),
+          )),
+  );
 
   // Kontextmenü erscheint an der Mausposition
   const tabBox = await page.locator('.tab.active').boundingBox();
@@ -216,7 +232,12 @@ try {
   await page.waitForSelector('.menu');
   await page.waitForTimeout(50);
   const menuBox = await page.locator('.menu').boundingBox();
-  check(Math.abs(menuBox.x - (tabBox.x + 20)) < 4 && Math.abs(menuBox.y - (tabBox.y + 10)) < 4, 'Kontextmenü an der Mausposition');
+  const menuAtMouse = Math.abs(menuBox.x - (tabBox.x + 20)) < 4 && Math.abs(menuBox.y - (tabBox.y + 10)) < 4;
+  check(
+    menuAtMouse,
+    'Kontextmenü an der Mausposition' +
+      (menuAtMouse ? '' : `: mouse ${tabBox.x + 20},${tabBox.y + 10}, menu ${menuBox.x},${menuBox.y} ${menuBox.width}x${menuBox.height}, window ${await page.evaluate(() => `${innerWidth}x${innerHeight}`)}`),
+  );
   await page.keyboard.press('Escape');
 
   // Rechts daneben teilen

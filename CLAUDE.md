@@ -6,7 +6,7 @@ PRSM (**P**rojects · **R**epos · **S**hells · **M**arkdown, gesprochen „Pri
 
 Ein HTML-Kommentar der Form `<!-- @ai … -->` ist ein Arbeitsauftrag an dich.
 
-- `<!-- @ai zu „Zitat“: Auftrag -->` bezieht sich auf die zitierte Stelle. Der Kommentar steht direkt hinter dem Absatz, der Liste oder dem Codeblock, in dem das Zitat vorkommt. Das Zitat ist nach 80 Zeichen gekürzt.
+- `<!-- @ai on "Zitat": Auftrag -->` bezieht sich auf die zitierte Stelle (ältere Kommentare haben die Form `<!-- @ai zu „Zitat“: Auftrag -->`). Der Kommentar steht direkt hinter dem Absatz, der Liste oder dem Codeblock, in dem das Zitat vorkommt. Das Zitat ist nach 80 Zeichen gekürzt.
 - `<!-- @ai: Auftrag -->` ohne Zitat gilt für die ganze Datei.
 - Erledige den Auftrag und entferne danach den Kommentar samt der Leerzeile davor oder dahinter. Ist ein Auftrag unklar, lass den Kommentar stehen und frag nach.
 
@@ -37,7 +37,7 @@ npm run typecheck  # nur die Typprüfung
 - `src/renderer/src/`: Oberfläche mit Preact (nicht React)
   - `store.ts`: der zentrale Zustand und alle Aktionen. Komponenten lesen ihn mit `useStore()`. Wer den Zustand ändert, ruft danach `notify()` auf.
   - `terminals.ts`: xterm-Sitzungen, Einfügen, Erkennung laufender KI-Agenten (`isAgent`); `commandIn` baut „erst in den Ordner, dann der Befehl“ für die Shell des Terminals
-  - `platform.ts`: das Betriebssystem im Renderer, `isMod` (Strg bzw. ⌘), `keys('Mod+Shift+P')` für Kürzel-Beschriftungen („Strg+Umschalt+P“ bzw. „⇧⌘P“), `FILE_MANAGER` (Explorer, Finder, Dateimanager)
+  - `platform.ts`: das Betriebssystem im Renderer, `isMod` (Strg bzw. ⌘), `keys('Mod+Shift+P')` für Kürzel-Beschriftungen („Ctrl+Shift+P“ bzw. „⇧⌘P“), `FILE_MANAGER` (Explorer, Finder, file manager)
   - `paths.ts`: Pfade je System (`\` unter Windows, sonst `/`); `pathKey` zum Vergleichen
   - `dictation.ts`: Spracheingabe im Fenster: rechte Strg-Taste (Mac: rechte ⌥) bzw. 🎤, Aufnahme über `recorder-worklet.js` mit 16 kHz, Einfügen ins fokussierte Eingabefeld oder ins aktive Terminal, nie mit Enter
   - `layout.ts`: Kacheln eines Tabs als Baum
@@ -66,11 +66,12 @@ npm run typecheck  # nur die Typprüfung
 
 ## Regeln und Fallstricke
 
-- Oberfläche, Code-Kommentare, README und Testausgaben sind auf Deutsch. Commit-Nachrichten sind auf Englisch.
-- **Drei Systeme:** Kürzel nie mit `e.ctrlKey` prüfen, sondern mit `isMod(e)`, und Beschriftungen über `keys(…)` statt „Strg+…“. Pfade nicht mit `toLowerCase()` vergleichen, sondern über `pathKey`, und nicht an `\` trennen, sondern `SEP`, `dirName` und `joinPath` nehmen. Electron-Methoden, die es nur unter Windows und Linux gibt (`setMenu`, `setTitleBarOverlay`, `setAppUserModelId`), nur dort aufrufen.
+- Oberfläche, README, kopierte Prompts und Commit-Nachrichten sind auf Englisch. Neue Code-Kommentare und Testausgaben auch; bestehende deutsche dürfen bleiben.
+- **Drei Systeme:** Kürzel nie mit `e.ctrlKey` prüfen, sondern mit `isMod(e)`, und Beschriftungen über `keys(…)` statt „Ctrl+…“. Pfade nicht mit `toLowerCase()` vergleichen, sondern über `pathKey`, und nicht an `\` trennen, sondern `SEP`, `dirName` und `joinPath` nehmen. Electron-Methoden, die es nur unter Windows und Linux gibt (`setMenu`, `setTitleBarOverlay`, `setAppUserModelId`), nur dort aufrufen.
 - TypeScript läuft streng (`noUnusedLocals`, `noUnusedParameters`, `noUncheckedIndexedAccess`). Ein unbenutzter Import bricht die Typprüfung.
 - **KI-Funktionen sind werkzeugneutral.** PRSM startet keine KI-Sitzungen. Es kopiert fertige Prompts mit `copyPrompt` (`src/renderer/src/store.ts`), und der Nutzer fügt sie in seine laufende Sitzung ein, egal ob Claude Code, Codex, OpenCode oder etwas anderes. Prompts enthalten vollständige Pfade, weil die Sitzung in einem anderen Ordner laufen kann.
 - **Electron 45:** Die Zwischenablage ist asynchron (`readText`, `has`, `read`, `write` mit `ClipboardItem`). `readImage` und `writeImage` gibt es nicht mehr.
-- npm führt auf diesem Rechner keine Install-Skripte von Paketen aus. Electron lädt `scripts/fetch-electron.mjs` deshalb selbst nach.
+- npm führt nicht überall die Install-Skripte von Paketen aus. Electron lädt `scripts/fetch-electron.mjs` deshalb selbst nach.
 - Es läuft immer nur eine PRSM-Instanz. Ein zweiter Start reicht den Ordner an das offene Fenster weiter.
-- Die Git-Identität ist bewusst nur in diesem Repository gesetzt (`git config user.email`). Ändere sie nicht und trage keine Firmen-Adresse ein.
+- Das Repository ist öffentlich (MIT). Keine Secrets, internen Namen oder Pfade vom eigenen Rechner einchecken.
+- Die Git-Identität ist bewusst nur in diesem Repository gesetzt (`git config user.email`, die noreply-Adresse von GitHub). Ändere sie nicht und trage keine andere Adresse ein.

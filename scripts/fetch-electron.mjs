@@ -1,6 +1,6 @@
-// npm führt die Install-Skripte von Abhängigkeiten hier nicht aus, deshalb laden
-// wir das Electron-Binary selbst nach. Der Firmen-Proxy aus der npm-Konfiguration
-// wird an den Electron-Downloader durchgereicht.
+// npm does not always run the install scripts of dependencies, so we download the
+// Electron binary ourselves. A proxy from the npm configuration is passed on to the
+// Electron downloader.
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';

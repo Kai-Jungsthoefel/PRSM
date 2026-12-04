@@ -2,3 +2,10 @@ node_modules/
 out/
 dist/
 *.log
+.env*
+.claude/settings.local.json
+Thumbs.db
+.DS_Store
+
+# private notes and plans
+docs/

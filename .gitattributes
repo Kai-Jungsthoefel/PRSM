@@ -1,0 +1,2 @@
+# Shell startup scripts always with LF, also when checked out on Windows: bash and zsh trip over CRLF
+resources/shell/** text eol=lf

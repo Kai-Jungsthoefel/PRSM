@@ -1,4 +1,5 @@
 import { addProjectFromPicker, setPaletteOpen, useStore } from '../store';
+import { keys } from '../platform';
 
 export function Welcome() {
   const s = useStore();
@@ -10,12 +11,12 @@ export function Welcome() {
         <button class="btn primary big" onClick={() => void addProjectFromPicker()}>
           Projektordner öffnen
         </button>
-        <p class="muted">… oder einen Ordner aus dem Explorer auf dieses Fenster ziehen.</p>
+        <p class="muted">… or drag a folder onto this window.</p>
         {s.projects.length > 0 && (
           <p class="muted">
             Links unter „Zuletzt“ stehen deine bisherigen Projekte –{' '}
             <a href="#" onClick={(e) => (e.preventDefault(), setPaletteOpen(true))}>
-              oder suchen (Strg+Umschalt+P)
+              oder suchen ({keys('Mod+Shift+P')})
             </a>
             .
           </p>

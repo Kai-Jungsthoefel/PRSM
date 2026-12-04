@@ -3,6 +3,7 @@ import type { Project } from '../../../shared/types';
 import { api } from '../api';
 import { buildGraph, relativeTime } from '../gitGraph';
 import { joinPath } from '../paths';
+import { FILE_MANAGER } from '../platform';
 import { copyPrompt, openDiff, openFile, openHistory, showMenu, type Workspace } from '../store';
 import { GraphCell, RefBadges, statusLetter } from './GitParts';
 import { useGitData } from './HistoryView';
@@ -83,7 +84,7 @@ export function GitPanel({ project, ws, visible }: { project: Project; ws: Works
                 showMenu(e.clientX, e.clientY, [
                   { label: 'Änderungen anzeigen', action: () => openDiff(project.id, { type: 'file', file: f.path, untracked }) },
                   { label: 'Datei öffnen', disabled: st.letter === 'D', action: () => openFile(project.id, joinPath(project.path, f.path)) },
-                  { label: 'Im Explorer zeigen', action: () => api.revealInExplorer(joinPath(project.path, f.path)) },
+                  { label: `Show in ${FILE_MANAGER}`, action: () => api.revealInExplorer(joinPath(project.path, f.path)) },
                 ]);
               }}
             >

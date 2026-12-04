@@ -43,8 +43,13 @@ function expandShortNames(p: string): string {
   }
 }
 
-function samePath(a: string, b: string): boolean {
-  return normalizePath(a).toLowerCase() === normalizePath(b).toLowerCase();
+/** Case only matters on Linux; Windows and macOS normally don't distinguish it. */
+const FOLD_CASE = process.platform !== 'linux';
+
+export function samePath(a: string, b: string): boolean {
+  const x = normalizePath(a);
+  const y = normalizePath(b);
+  return FOLD_CASE ? x.toLowerCase() === y.toLowerCase() : x === y;
 }
 
 export class Store {

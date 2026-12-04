@@ -2,9 +2,9 @@ import { useEffect, useReducer } from 'preact/hooks';
 import type { Project } from '../../shared/types';
 import { api } from './api';
 import { findLeaf, insertBeside, leaf, removeView, viewsOf, type DiffSource, type LayoutNode, type Side, type View } from './layout';
-import { baseName, joinPath } from './paths';
+import { baseName, joinPath, pathKey } from './paths';
 import { parseSession, restoreWorkspace, runningCommands, sessionJson, type SavedSession } from './session';
-import { getSession, setSessionHooks, TerminalSession } from './terminals';
+import { commandIn, getSession, setSessionHooks, TerminalSession } from './terminals';
 
 export type { DiffSource, LayoutNode, Side, View } from './layout';
 
@@ -406,7 +406,7 @@ export function splitTerminal(projectId: string, side: Side, opts: { cwd?: strin
 export function openFile(projectId: string, path: string): void {
   const ws = workspaceOf(projectId);
   if (!ws) return;
-  const found = findView(ws, (v) => v.kind === 'file' && v.path.toLowerCase() === path.toLowerCase());
+  const found = findView(ws, (v) => v.kind === 'file' && pathKey(v.path) === pathKey(path));
   if (found) focusView(projectId, found.tab.id, found.view.id);
   else addTab(ws, leaf({ kind: 'file', id: newId('file'), path }), '');
   fixFocus(activeTab(ws));
@@ -688,8 +688,8 @@ export function runCommand(projectId: string, command: string, cwdRel: string, o
   if (opts.inActive) {
     const session = activeTerminal(ws);
     if (session && !session.running && !session.exited) {
-      const sameDir = session.cwd.toLowerCase() === cwd.toLowerCase();
-      session.runNow(sameDir ? command : `Set-Location -LiteralPath '${cwd.replace(/'/g, "''")}'; ${command}`);
+      const sameDir = pathKey(session.cwd) === pathKey(cwd);
+      session.runNow(sameDir ? command : commandIn(session.shell, cwd, command));
       session.focus();
       return;
     }

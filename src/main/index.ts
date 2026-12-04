@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -12,18 +11,20 @@ import {
   protocol,
   screen,
   shell,
+  type BrowserWindowConstructorOptions,
   type WebContents,
 } from 'electron';
 import type { GitChangedFile, PtyCreateOptions, ProjectPatch, SavedCommand } from '../shared/types';
+import { APP_ID, iconPath, setupExplorerMenu, setupMacMenu, setupShortcuts } from './desktop';
 import { FileWatcher, listDir, packageScripts, readTextFile, savePastedImage, writeTextFile } from './files';
 import { gitCommitDetails, gitCommitFileDiff, gitDiff, gitLog, gitShow, gitStatus } from './git';
 import { PtyManager } from './pty';
 import { answerClose, guardClose, loadSession, saveSession } from './session';
-import { normalizePath, Store } from './store';
+import { normalizePath, samePath, Store } from './store';
 import { SpeechToText } from './stt';
 
-const APP_ID = 'dev.prsm.app';
 const TITLEBAR_HEIGHT = 36;
+const IS_MAC = process.platform === 'darwin';
 
 // Für Tests: eigener Datenordner, damit die echte Projektliste unberührt bleibt
 const testUserData = process.env.PRSM_USER_DATA;
@@ -43,7 +44,7 @@ if (!app.requestSingleInstanceLock()) {
   process.exit(0);
 }
 
-app.setAppUserModelId(APP_ID);
+if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
 
 let mainWindow: BrowserWindow | null = null;
 let store: Store;
@@ -54,19 +55,14 @@ const ptys = new PtyManager(target);
 const watcher = new FileWatcher(target);
 const stt = new SpeechToText(target);
 
-function iconPath(): string {
-  return join(app.getAppPath(), 'resources', 'icon.ico');
-}
-
 /** Sucht in den Startargumenten nach einem Ordner, der als Projekt geöffnet werden soll. */
 function folderFromArgs(argv: string[]): string | null {
-  const appPath = normalizePath(app.getAppPath()).toLowerCase();
   for (let i = argv.length - 1; i >= 1; i--) {
     const arg = argv[i]!;
     if (arg.startsWith('-')) continue;
     try {
       const full = normalizePath(arg);
-      if (full.toLowerCase() === appPath) continue;
+      if (samePath(full, app.getAppPath())) continue;
       if (existsSync(full) && statSync(full).isDirectory()) return full;
     } catch {
       // kein Pfad
@@ -94,6 +90,12 @@ function createWindow(): void {
   }
   if (backgroundWindow) bounds = { x: -20000, y: -20000, width: 1400, height: 900 };
 
+  // own title bar: on Windows and Linux with Electron's window buttons on the right, on the Mac
+  // with the three traffic lights on the left, vertically centered in the bar
+  const titleBar: BrowserWindowConstructorOptions = IS_MAC
+    ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 14, y: 11 } }
+    : { titleBarStyle: 'hidden', titleBarOverlay: { color: '#15171c', symbolColor: '#d7dae0', height: TITLEBAR_HEIGHT } };
+
   mainWindow = new BrowserWindow({
     ...bounds,
     skipTaskbar: backgroundWindow,
@@ -102,10 +104,9 @@ function createWindow(): void {
     show: false,
     title: 'PRSM',
     backgroundColor: '#15171c',
-    icon: existsSync(iconPath()) ? iconPath() : undefined,
+    icon: IS_MAC ? undefined : iconPath(),
     autoHideMenuBar: true,
-    titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#15171c', symbolColor: '#d7dae0', height: TITLEBAR_HEIGHT },
+    ...titleBar,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: true,
@@ -116,7 +117,7 @@ function createWindow(): void {
       backgroundThrottling: !backgroundWindow,
     },
   });
-  mainWindow.setMenu(null);
+  if (!IS_MAC) mainWindow.setMenu(null);
   if (saved?.maximized && !backgroundWindow) mainWindow.maximize();
   mainWindow.once('ready-to-show', () => (backgroundWindow ? mainWindow?.showInactive() : mainWindow?.show()));
 
@@ -132,11 +133,13 @@ function createWindow(): void {
   });
   wc.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
-    const devtools = input.key === 'F12' || (input.control && input.shift && input.key.toLowerCase() === 'i');
+    // developer tools: F12, Ctrl+Shift+I or ⌥⌘I on the Mac (input.code: there ⌥ changes input.key)
+    const devtools = input.key === 'F12' || (IS_MAC ? input.meta && input.alt : input.control && input.shift) && input.code === 'KeyI';
+    const mod = IS_MAC ? input.meta : input.control;
     if (devtools) {
       wc.toggleDevTools();
       event.preventDefault();
-    } else if (input.control && !input.shift && input.key.toLowerCase() === 'r' && process.env.ELECTRON_RENDERER_URL) {
+    } else if (mod && !input.shift && input.code === 'KeyR' && process.env.ELECTRON_RENDERER_URL) {
       wc.reload();
       event.preventDefault();
     }
@@ -165,42 +168,6 @@ function createWindow(): void {
 
   if (process.env.ELECTRON_RENDERER_URL) void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL);
   else void mainWindow.loadFile(join(__dirname, '../renderer/index.html'));
-}
-
-function regAdd(key: string, value: string | null, data: string): Promise<void> {
-  const args = ['add', key, ...(value === null ? ['/ve'] : ['/v', value]), '/d', data, '/f'];
-  return new Promise((resolve, reject) => {
-    execFile('reg.exe', args, { windowsHide: true }, (err, _out, stderr) => (err ? reject(new Error(stderr || err.message)) : resolve()));
-  });
-}
-
-async function setupExplorerMenu(): Promise<string> {
-  const exe = process.execPath;
-  const appPath = app.getAppPath();
-  const icon = existsSync(iconPath()) ? iconPath() : exe;
-  for (const base of ['HKCU\\Software\\Classes\\Directory\\shell\\PRSM', 'HKCU\\Software\\Classes\\Directory\\Background\\shell\\PRSM']) {
-    await regAdd(base, null, 'In PRSM öffnen');
-    await regAdd(base, 'Icon', icon);
-    await regAdd(base + '\\command', null, `"${exe}" "${appPath}" "%V"`);
-  }
-  return 'Rechtsklick auf einen Ordner (oder in einen Ordner) → „Weitere Optionen anzeigen“ → „In PRSM öffnen“.';
-}
-
-function setupShortcuts(): string {
-  const options = {
-    target: process.execPath,
-    args: `"${app.getAppPath()}"`,
-    description: 'PRSM – Terminals, Befehle, Dateien und Git pro Projekt',
-    icon: existsSync(iconPath()) ? iconPath() : process.execPath,
-    iconIndex: 0,
-    appUserModelId: APP_ID,
-  };
-  const places = [
-    join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'PRSM.lnk'),
-    join(app.getPath('desktop'), 'PRSM.lnk'),
-  ];
-  for (const place of places) shell.writeShortcutLink(place, 'create', options);
-  return 'Verknüpfungen im Startmenü und auf dem Desktop angelegt. Zum Anheften: Startmenü → PRSM → An Taskleiste anheften.';
 }
 
 function registerIpc(): void {
@@ -284,7 +251,8 @@ function registerIpc(): void {
   ipcMain.handle('setup:explorer', () => setupExplorerMenu());
   ipcMain.handle('setup:shortcuts', () => setupShortcuts());
   ipcMain.on('window:titlebar', (_e, color: string, symbolColor: string) => {
-    if (!mainWindow || !/^#[0-9a-f]{6}$/i.test(color) || !/^#[0-9a-f]{6}$/i.test(symbolColor)) return;
+    // the Mac has no colored window buttons
+    if (!mainWindow || IS_MAC || !/^#[0-9a-f]{6}$/i.test(color) || !/^#[0-9a-f]{6}$/i.test(symbolColor)) return;
     mainWindow.setTitleBarOverlay({ color, symbolColor, height: TITLEBAR_HEIGHT });
   });
 }
@@ -310,6 +278,12 @@ void app.whenReady().then(() => {
   });
 
   registerIpc();
+  if (IS_MAC) {
+    setupMacMenu();
+    // without an app bundle the Dock would show the Electron icon
+    const icon = iconPath();
+    if (icon) app.dock?.setIcon(icon);
+  }
   const folder = folderFromArgs(process.argv);
   if (folder) pendingOpen = store.addProject(folder).id;
   createWindow();

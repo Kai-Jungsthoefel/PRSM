@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { isMod } from '../platform';
 import { closeMenu, finishDialog, useStore } from '../store';
 
 export function MenuHost() {
@@ -114,7 +115,7 @@ function DialogForm({ dialog }: { dialog: NonNullable<ReturnType<typeof useStore
           if (e.key === 'Escape') {
             e.preventDefault();
             finishDialog(null);
-          } else if (e.key === 'Enter' && e.ctrlKey) submit(e);
+          } else if (e.key === 'Enter' && isMod(e)) submit(e);
         }}
       >
         <h2>{dialog.title}</h2>
@@ -130,7 +131,7 @@ function DialogForm({ dialog }: { dialog: NonNullable<ReturnType<typeof useStore
                 value={values[f.key] ?? ''}
                 onInput={(e) => setValues((v) => ({ ...v, [f.key]: (e.currentTarget as HTMLTextAreaElement).value }))}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey) submit(e);
+                  if (e.key === 'Enter' && !e.shiftKey && !isMod(e)) submit(e);
                 }}
               />
             ) : (

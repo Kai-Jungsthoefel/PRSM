@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { relativeTo, shortPath } from '../paths';
+import { keys } from '../platform';
 import { activateProject, addProjectFromPicker, openTerminal, runCommand, setPaletteOpen, state, useStore } from '../store';
 
 interface Item {
@@ -80,7 +81,7 @@ export function Palette() {
         }
       }
     }
-    if (active) out.push({ key: 'a-term', label: 'Neues Terminal', detail: 'Strg+Umschalt+T', color: '#8b93a1', kind: 'Aktion', rank: 0.1, run: () => openTerminal(active) });
+    if (active) out.push({ key: 'a-term', label: 'New terminal', detail: keys('Mod+Shift+T'), color: '#8b93a1', kind: 'Action', rank: 0.1, run: () => openTerminal(active) });
     out.push({ key: 'a-add', label: 'Projektordner öffnen …', detail: '', color: '#8b93a1', kind: 'Aktion', rank: 0, run: () => void addProjectFromPicker() });
     return out;
   }, [s.projects, s.activeProjectId]);

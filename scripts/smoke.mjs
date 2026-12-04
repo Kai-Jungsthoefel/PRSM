@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron } from 'playwright-core';
+import { electronPath, envCommand, MOD, PASTED_IMAGE, sumCommand, waitPrompt } from './smoke-lib.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = resolve(process.argv[2] ?? join(root, 'out', 'smoke'));
@@ -83,13 +84,12 @@ write('neu.txt', 'hallo\n');
 rmSync(join(project, 'docs', 'alt.md'));
 
 // ---------------------------------------------------------------- App starten
-const exe = join(root, 'node_modules', 'electron', 'dist', 'electron.exe');
 // So, als wäre PRSM mit `npm start` gestartet: Diese Spuren dürfen in den Terminals nicht ankommen
 const pathKey = Object.keys(process.env).find((k) => k.toLowerCase() === 'path') ?? 'PATH';
 const npmBin = join(root, 'node_modules', '.bin');
 const npmStartEnv = { NODE_ENV: 'production', npm_lifecycle_event: 'start', INIT_CWD: root, [pathKey]: npmBin + delimiter + process.env[pathKey] };
 const app = await electron.launch({
-  executablePath: exe,
+  executablePath: electronPath,
   args: [root, project],
   env: { ...process.env, ...npmStartEnv, PRSM_USER_DATA: join(work, 'userdata') },
 });
@@ -148,17 +148,15 @@ try {
     page.waitForFunction(([sel, t]) => document.querySelector(sel)?.textContent?.includes(t), [visiblePage, text], { timeout });
 
   await page.waitForSelector('.xterm-rows', { timeout: 15000 });
-  await waitVisibleText('PS ', 20000);
-  check(true, 'Terminal zeigt PowerShell-Prompt');
+  await waitPrompt(page, visiblePage);
+  check(true, 'Terminal shows the prompt');
 
   await page.click('.terminal-pane');
 
   // Das Terminal erbt nichts von `npm start`: kein NODE_ENV (sonst lässt npm install die devDependencies weg),
   // keine npm-Variablen, kein node_modules\.bin von PRSM im PATH.
   // Vor dem hallo-Befehl: Der Verlauf muss mit dem hallo-Befehl oben stehen, die folgenden Schritte merken ihn sich.
-  await page.keyboard.type(
-    `Write-Output ("umgebung:" + [string]$env:NODE_ENV + "|" + [string]$env:npm_lifecycle_event + "|" + [string]$env:INIT_CWD + "|" + @($env:Path -split ';' | Where-Object { $_ -eq '${npmBin}' }).Count + ":ende")`,
-  );
+  await page.keyboard.type(envCommand(npmBin));
   await page.keyboard.press('Enter');
   // die Ausgabezeile, nicht der eingetippte Befehl (dort folgt auf „umgebung:“ ein Anführungszeichen)
   const envLine = await page
@@ -167,7 +165,7 @@ try {
     .catch(() => null);
   check(envLine === '|||0', 'Terminal erbt nichts von npm start (NODE_ENV|npm_lifecycle_event|INIT_CWD|PATH): ' + JSON.stringify(envLine));
 
-  await page.keyboard.type('Write-Output "hallo-prsm-$(1+1)"');
+  await page.keyboard.type(sumCommand('hallo-prsm', 1, 1));
   await page.keyboard.press('Enter');
   await waitVisibleText('hallo-prsm-2', 10000);
   check(true, 'Befehl läuft im Terminal');
@@ -179,9 +177,9 @@ try {
       const png = nativeImage.createFromBitmap(Buffer.alloc(8 * 8 * 4, 200), { width: 8, height: 8 }).toPNG();
       await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
     });
-    await page.keyboard.press('Control+V');
+    await page.keyboard.press(`${MOD}+V`);
     await waitVisibleText('.png', 5000).catch(() => {});
-    const pasted = (await visibleText()).match(/[A-Za-z]:\\[^"\s]*?prsm-bilder\\bild-[\d_-]+\.png/)?.[0];
+    const pasted = (await visibleText()).match(PASTED_IMAGE)?.[0];
     check(!!pasted && existsSync(pasted), 'Bild aus der Zwischenablage als Pfad eingefügt: ' + pasted);
     await page.keyboard.press('Escape');
   } finally {
@@ -224,12 +222,8 @@ try {
   // Rechts daneben teilen
   await page.click('.tabbar-actions .pane-btn >> nth=0');
   await page.waitForFunction((sel) => document.querySelectorAll(`${sel} .pane`).length === 2, visiblePage, { timeout: 5000 });
-  await page.waitForFunction(
-    (sel) => (document.querySelector(`${sel} .pane.focused`)?.textContent ?? '').includes('PS '),
-    visiblePage,
-    { timeout: 20000 },
-  );
-  await page.keyboard.type('Write-Output "split-$(2+3)"');
+  await waitPrompt(page, `${visiblePage} .pane.focused`);
+  await page.keyboard.type(sumCommand('split', 2, 3));
   await page.keyboard.press('Enter');
   await waitVisibleText('split-5');
   check(true, 'Geteilt: zweites Terminal rechts daneben läuft');
@@ -370,7 +364,7 @@ try {
   check(explainPrompt.includes('Suche zusammengeführt') && explainPrompt.includes('Beispielprojekt'), 'Prompt „Commit erklären“ kopiert: ' + explainPrompt);
 
   // Suche
-  await page.keyboard.press('Control+Shift+P');
+  await page.keyboard.press(`${MOD}+Shift+P`);
   await page.waitForSelector('.palette');
   await page.keyboard.type('begr');
   await page.waitForTimeout(150);

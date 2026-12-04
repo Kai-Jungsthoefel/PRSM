@@ -1,7 +1,7 @@
 // npm führt die Install-Skripte von Abhängigkeiten hier nicht aus, deshalb laden
 // wir das Electron-Binary selbst nach. Der Firmen-Proxy aus der npm-Konfiguration
 // wird an den Electron-Downloader durchgereicht.
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
@@ -14,7 +14,15 @@ try {
   process.exit(0); // electron (noch) nicht installiert
 }
 
-if (existsSync(join(electronDir, 'dist', 'electron.exe')) || existsSync(join(electronDir, 'dist', 'electron'))) {
+// already there? path.txt names the program: electron.exe, Electron.app/Contents/MacOS/Electron or electron
+let binary = '';
+try {
+  binary = readFileSync(join(electronDir, 'path.txt'), 'utf8').trim();
+} catch {
+  // never downloaded
+}
+const candidates = [binary, 'electron.exe', 'electron', 'Electron.app/Contents/MacOS/Electron'].filter(Boolean);
+if (candidates.some((file) => existsSync(join(electronDir, 'dist', file)))) {
   process.exit(0);
 }
 

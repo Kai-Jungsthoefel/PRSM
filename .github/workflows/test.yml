@@ -1,0 +1,51 @@
+# npm test on Windows, macOS and Linux: typecheck, Markdown and shell tests, build and smoke tests.
+# The smoke test screenshots are attached to the run as an artifact.
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # check-shells.mjs tests zsh when it is installed; the Mac has it already
+      - name: Install zsh
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y zsh
+
+      # Ubuntu 24.04 forbids user namespaces for programs without an AppArmor profile; Electron needs them for its sandbox
+      - name: Allow the Electron sandbox
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - run: npm ci
+
+      - name: npm test
+        if: runner.os != 'Linux'
+        run: npm test
+
+      - name: npm test (virtual display)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm test
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-${{ matrix.os }}
+          path: out/smoke/
+          if-no-files-found: ignore

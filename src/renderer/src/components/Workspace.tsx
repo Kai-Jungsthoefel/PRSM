@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Project } from '../../../shared/types';
 import { viewsOf, type SplitNode } from '../layout';
+import { keys } from '../platform';
 import {
   activateTab,
   closeTab,
@@ -189,8 +190,8 @@ function paneMenu(ws: Workspace, tab: Tab, view: View, x: number, y: number, ren
   const multi = viewsOf(tab.root).length > 1;
   showMenu(x, y, [
     ...(view.kind === 'terminal' ? [{ label: 'Umbenennen…', action: rename }] : []),
-    { label: 'Rechts daneben: neues Terminal', hint: 'Strg+Umschalt+D', action: () => (focusView(ws.projectId, tab.id, view.id), splitTerminal(ws.projectId, 'right')) },
-    { label: 'Darunter: neues Terminal', hint: 'Strg+Umschalt+U', action: () => (focusView(ws.projectId, tab.id, view.id), splitTerminal(ws.projectId, 'bottom')) },
+    { label: 'New terminal to the right', hint: keys('Mod+Shift+D'), action: () => (focusView(ws.projectId, tab.id, view.id), splitTerminal(ws.projectId, 'right')) },
+    { label: 'New terminal below', hint: keys('Mod+Shift+U'), action: () => (focusView(ws.projectId, tab.id, view.id), splitTerminal(ws.projectId, 'bottom')) },
     { separator: true },
     { label: 'In eigenen Tab verschieben', disabled: !multi, action: () => detachView(ws.projectId, view.id) },
     { label: 'Schließen', action: () => closeView(ws.projectId, view.id) },
@@ -239,16 +240,16 @@ function Pane({ project, ws, tab, view, visible, multi }: { project: Project; ws
             <span class="pane-title">{viewTitle(view)}</span>
           )}
           <span class="spacer" />
-          <button onMouseDown={noFocus} class="pane-btn" title="Rechts daneben teilen (Strg+Umschalt+D)" onClick={() => (focusView(ws.projectId, tab.id, view.id), splitTerminal(ws.projectId, 'right'))}>
+          <button onMouseDown={noFocus} class="pane-btn" title={`Split right (${keys('Mod+Shift+D')})`} onClick={() => (focusView(ws.projectId, tab.id, view.id), splitTerminal(ws.projectId, 'right'))}>
             <IconSplitRight size={12} />
           </button>
-          <button onMouseDown={noFocus} class="pane-btn" title="Darunter teilen (Strg+Umschalt+U)" onClick={() => (focusView(ws.projectId, tab.id, view.id), splitTerminal(ws.projectId, 'bottom'))}>
+          <button onMouseDown={noFocus} class="pane-btn" title={`Split down (${keys('Mod+Shift+U')})`} onClick={() => (focusView(ws.projectId, tab.id, view.id), splitTerminal(ws.projectId, 'bottom'))}>
             <IconSplitDown size={12} />
           </button>
           <button onMouseDown={noFocus} class="pane-btn" title="In eigenen Tab verschieben" onClick={() => detachView(ws.projectId, view.id)}>
             <IconPopOut size={12} />
           </button>
-          <button onMouseDown={noFocus} class="pane-btn close" title="Kachel schließen (Strg+Umschalt+W)" onClick={() => closeView(ws.projectId, view.id)}>
+          <button onMouseDown={noFocus} class="pane-btn close" title={`Close pane (${keys('Mod+Shift+W')})`} onClick={() => closeView(ws.projectId, view.id)}>
             <IconClose size={12} />
           </button>
         </div>
@@ -315,8 +316,8 @@ function LayoutView({ project, ws, tab, node, visible, multi }: { project: Proje
 function tabMenu(ws: Workspace, tab: Tab, x: number, y: number): void {
   showMenu(x, y, [
     { label: 'Umbenennen', hint: 'F2 / Doppelklick', action: () => startRenameTab(tab.id) },
-    { label: 'Rechts daneben: neues Terminal', hint: 'Strg+Umschalt+D', action: () => (activateTab(ws.projectId, tab.id), splitTerminal(ws.projectId, 'right')) },
-    { label: 'Darunter: neues Terminal', hint: 'Strg+Umschalt+U', action: () => (activateTab(ws.projectId, tab.id), splitTerminal(ws.projectId, 'bottom')) },
+    { label: 'New terminal to the right', hint: keys('Mod+Shift+D'), action: () => (activateTab(ws.projectId, tab.id), splitTerminal(ws.projectId, 'right')) },
+    { label: 'New terminal below', hint: keys('Mod+Shift+U'), action: () => (activateTab(ws.projectId, tab.id), splitTerminal(ws.projectId, 'bottom')) },
     { separator: true },
     { label: 'Schließen', action: () => closeTab(ws.projectId, tab.id) },
     { label: 'Andere schließen', action: () => ws.tabs.filter((t) => t.id !== tab.id).forEach((t) => closeTab(ws.projectId, t.id)) },
@@ -425,15 +426,15 @@ function TabBar({ ws }: { ws: Workspace }) {
           </div>
         );
       })}
-      <button onMouseDown={noFocus} class="tab-new" title="Neues Terminal (Strg+Umschalt+T)" onClick={() => openTerminal(ws.projectId)}>
+      <button onMouseDown={noFocus} class="tab-new" title={`New terminal (${keys('Mod+Shift+T')})`} onClick={() => openTerminal(ws.projectId)}>
         <IconPlus size={14} />
       </button>
       <span class="tabbar-spacer" />
       <div class="tabbar-actions">
-        <button onMouseDown={noFocus} class="pane-btn" title="Rechts daneben ein Terminal (Strg+Umschalt+D)" onClick={() => splitTerminal(ws.projectId, 'right')}>
+        <button onMouseDown={noFocus} class="pane-btn" title={`Terminal to the right (${keys('Mod+Shift+D')})`} onClick={() => splitTerminal(ws.projectId, 'right')}>
           <IconSplitRight size={14} />
         </button>
-        <button onMouseDown={noFocus} class="pane-btn" title="Darunter ein Terminal (Strg+Umschalt+U)" onClick={() => splitTerminal(ws.projectId, 'bottom')}>
+        <button onMouseDown={noFocus} class="pane-btn" title={`Terminal below (${keys('Mod+Shift+U')})`} onClick={() => splitTerminal(ws.projectId, 'bottom')}>
           <IconSplitDown size={14} />
         </button>
         <span class="tabbar-sep" />
@@ -487,7 +488,7 @@ export function WorkspaceView({ ws, visible }: { ws: Workspace; visible: boolean
               <button class="btn primary" onClick={() => openTerminal(ws.projectId)}>
                 Terminal öffnen
               </button>
-              <span class="muted">Strg+Umschalt+T</span>
+              <span class="muted">{keys('Mod+Shift+T')}</span>
             </div>
           )}
         </div>

@@ -2,8 +2,10 @@ import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal, type IMarker } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
+import type { ShellKind } from '../../shared/types';
 import { api } from './api';
-import { baseName } from './paths';
+import { baseName, normalize } from './paths';
+import { IS_MAC, IS_WINDOWS, isMod } from './platform';
 
 export interface SessionInit {
   id: string;
@@ -42,6 +44,12 @@ export function getSession(id: string): TerminalSession | undefined {
 
 api.onPtyData((id, data) => sessions.get(id)?.term.write(data));
 api.onPtyExit((id, code) => sessions.get(id)?.handleExit(code));
+
+/** Command that first changes into a folder (for “run in the active terminal”). */
+export function commandIn(shell: ShellKind, dir: string, command: string): string {
+  if (shell === 'pwsh') return `Set-Location -LiteralPath '${dir.replace(/'/g, "''")}'; ${command}`;
+  return `cd -- '${dir.replace(/'/g, `'\\''`)}' && ${command}`;
+}
 
 const decoder = new TextDecoder();
 function fromBase64(s: string): string {
@@ -87,6 +95,8 @@ export class TerminalSession {
   running = false;
   runningCommand = '';
   exited = false;
+  /** the shell inside; known once it has started */
+  shell: ShellKind = IS_WINDOWS ? 'pwsh' : 'bash';
 
   private readonly fitAddon = new FitAddon();
   private opened = false;
@@ -114,13 +124,14 @@ export class TerminalSession {
     this.el = document.createElement('div');
     this.el.className = 'xterm-host';
     this.term = new Terminal({
-      fontFamily: "'Cascadia Mono', 'Cascadia Code', Consolas, 'Courier New', monospace",
+      fontFamily: "'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, Menlo, 'DejaVu Sans Mono', 'Ubuntu Mono', 'Liberation Mono', 'Courier New', monospace",
       fontSize: 13.5,
       lineHeight: 1.15,
       cursorBlink: true,
       scrollback: 10000,
       allowProposedApi: true,
-      windowsPty: { backend: 'conpty' },
+      // Windows only: xterm then compensates for how ConPTY wraps and redraws
+      windowsPty: IS_WINDOWS ? { backend: 'conpty' } : undefined,
       theme: THEME,
     });
     this.term.loadAddon(this.fitAddon);
@@ -189,7 +200,9 @@ export class TerminalSession {
       // Inhalt vom letzten Mal gibt die Shell selbst aus, mit einer Trennlinie darunter
       const restore = this.restored && `${this.restored.text}\n──── Stand vom ${restoredLabel(this.restored.savedAt)} ────`;
       this.restored = undefined;
-      void api.ptyCreate({ id: this.id, cwd: this.cwd, cols: this.term.cols, rows: this.term.rows, restore });
+      void api.ptyCreate({ id: this.id, cwd: this.cwd, cols: this.term.cols, rows: this.term.rows, restore }).then((info) => {
+        if (info) this.shell = info.shell;
+      });
     }
   }
 
@@ -283,18 +296,16 @@ export class TerminalSession {
     const kind = sep < 0 ? data : data.slice(0, sep);
     const payload = sep < 0 ? '' : fromBase64(data.slice(sep + 1));
     if (kind === 'cmd') {
-      try {
-        const { cmd, ok } = JSON.parse(payload) as { cmd: string; ok: boolean };
-        // this.cwd ist hier noch der Ordner, in dem der Befehl eingegeben wurde
-        hooks.commandFinished(this, cmd, this.cwd, ok);
-      } catch {
-        // unvollständige Meldung ignorieren
-      }
+      // "1" or "0" (successful?), line break, command line
+      const nl = payload.indexOf('\n');
+      // this.cwd is still the folder in which the command was typed
+      if (nl > 0) hooks.commandFinished(this, payload.slice(nl + 1), this.cwd, payload.slice(0, nl) === '1');
     } else if (kind === 'run') {
       // die Shell meldet die genaue Eingabezeile; ersetzt, was beim Enter vom Bildschirm gelesen wurde
       if (payload.trim()) this.markRunning(payload);
     } else if (kind === 'prompt') {
-      this.cwd = payload || this.cwd;
+      // Git Bash reports C:/…, PRSM works with C:\…
+      this.cwd = payload ? normalize(payload) : this.cwd;
       this.running = false;
       this.runningCommand = '';
       hooks.changed();
@@ -350,10 +361,15 @@ export class TerminalSession {
     return text;
   }
 
+  /**
+   * Copy and paste. Windows and Linux: Ctrl+C copies when something is selected (otherwise it
+   * interrupts as usual), Ctrl+Shift+C always; Ctrl+V and Ctrl+Shift+V paste. Mac: ⌘C and ⌘V,
+   * Ctrl+C always goes to the shell.
+   */
   private handleKey(e: KeyboardEvent): boolean {
-    if (e.type !== 'keydown' || !e.ctrlKey || e.altKey || e.getModifierState('AltGraph')) return true;
+    if (e.type !== 'keydown' || !isMod(e) || e.altKey || (!IS_MAC && e.getModifierState('AltGraph'))) return true;
     const key = e.key.toLowerCase();
-    if (key === 'c' && (e.shiftKey || this.term.hasSelection())) {
+    if (key === 'c' && (IS_MAC || e.shiftKey || this.term.hasSelection())) {
       if (this.term.hasSelection()) {
         api.clipboardWrite(this.term.getSelection());
         this.term.clearSelection();

@@ -4,6 +4,8 @@
 
 Ein Fenster für alle Projekte: Terminals, gemerkte Befehle, Dateien und Git. Jedes Projekt hat seine eigene Farbe.
 
+PRSM runs on Windows, macOS and Linux. On the Mac, all shortcuts use ⌘ instead of Ctrl; Ctrl+C interrupts in the terminal as usual.
+
 ## Was es kann
 
 - **Projekte**: Die Liste links zeigt unter „Offen“ die Projekte dieser Sitzung (Strg+1 … 9 wechselt) und unter „Zuletzt“ alle anderen. Titelleiste und Akzente nehmen die Farbe des aktiven Projekts an. Rechtsklick auf ein Projekt: umbenennen, Farbe, anheften, schließen.
@@ -11,9 +13,9 @@ Ein Fenster für alle Projekte: Terminals, gemerkte Befehle, Dateien und Git. Je
   - Jedes Terminal startet im Ordner, in dem es zuletzt war. Der Inhalt von damals (bis 2000 Zeilen) steht abgeblendet über dem neuen Prompt, mit einer Trennlinie „Stand vom …“.
   - Was beim Schließen noch lief (z. B. `claude` oder `npm run dev`), steht wieder in der Eingabezeile, läuft aber erst, wenn du Enter drückst.
   - Läuft beim Schließen noch etwas, fragt PRSM vorher nach.
-  - Gespeichert wird in `%APPDATA%\prsm\prsm-session.json`. Den Aufbau sichert PRSM laufend, damit auch ein Absturz nichts kostet. Den Terminal-Inhalt sichert es nur beim Schließen; die Datei enthält ihn bis zum nächsten Start, danach nur noch den Aufbau.
-- **Terminals im Fenster**: PowerShell-Tabs pro Projekt. Ein Tab zeigt an, ob gerade etwas läuft (grüner Puls) und ob ein KI-Agent läuft (✳: Claude Code, Codex, OpenCode, Copilot, Gemini oder Aider). Die Terminals bekommen deine normale Umgebung, auch wenn PRSM über `npm start` läuft: `NODE_ENV`, die `npm_*`-Variablen und PRSMs `node_modules\.bin` im PATH erben sie nicht. Sonst würde `npm install` dort die devDependencies weglassen. Was du selbst dauerhaft gesetzt hast, bleibt.
-- **Bilder einfügen**: Liegt ein Screenshot in der Zwischenablage (z. B. vom Snipping Tool), legt Strg+V ihn als PNG unter `%TEMP%\prsm-bilder` ab und fügt den Pfad ein. Claude hängt das Bild dann an. Die Bilder werden nach einer Woche aufgeräumt.
+  - It is stored in `prsm-session.json` in PRSM's data folder: `%APPDATA%\prsm`, on the Mac `~/Library/Application Support/prsm`, on Linux `~/.config/prsm`. PRSM saves the layout continuously, so even a crash costs nothing. It saves the terminal content only when closing; the file keeps it until the next start, after that only the layout.
+- **Terminals in the window**: terminal tabs per project. On Windows they run PowerShell (version 7 if installed), on the Mac and on Linux your own shell if it is zsh, bash or pwsh (otherwise zsh or bash). Your startup files (`$PROFILE`, `~/.zshrc`, `~/.bashrc` …) and your prompt stay as they are. On the Mac the shells start as login shells, like in the macOS Terminal, so that e.g. Homebrew is in PATH. The environment variable `PRSM_SHELL` picks another shell, e.g. `PRSM_SHELL=pwsh`, or `PRSM_SHELL=bash` for Git's bash on Windows. A tab shows whether something is running (green pulse) and whether an AI agent is running (✳: Claude Code, Codex, OpenCode, Copilot, Gemini or Aider). The terminals get your normal environment, even when PRSM runs via `npm start`: they don't inherit `NODE_ENV`, the `npm_*` variables or PRSM's `node_modules/.bin` in PATH. Otherwise `npm install` would leave out the devDependencies there. What you have set permanently yourself stays.
+- **Paste images**: If the clipboard holds a screenshot (e.g. from the Snipping Tool), Ctrl+V saves it as a PNG in the temp folder under `prsm-bilder` (on Linux in a folder that only you own) and pastes the path. Claude then attaches the image. The images are cleaned up after a week.
 - **Spracheingabe**: Rechte Strg-Taste gedrückt halten (Mac: rechte ⌥-Taste), sprechen, loslassen. Der erkannte Text landet im aktiven Terminal (für Claude, Codex, PowerShell, egal was dort läuft) oder im gerade fokussierten Eingabefeld. Er wird eingefügt, aber nicht abgeschickt: Enter drückst du selbst. Alternativ das 🎤 rechts in der Tableiste klicken, sprechen, noch einmal klicken (Esc bricht ab).
   - Die Erkennung läuft lokal mit NVIDIA [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) über [whisper.node](https://github.com/mybigday/whisper.node). Sie versteht 25 europäische Sprachen, darunter Deutsch und Englisch, erkennt die Sprache selbst und setzt Satzzeichen. Keine Aufnahme verlässt den Rechner.
   - Sie rechnet auf der Grafikkarte, wenn eine da ist: unter Windows und Linux über Vulkan (NVIDIA, AMD, Intel), auf dem Mac über Metal. Sonst rechnet sie auf dem Prozessor; ein Satz dauert dann etwa eine Sekunde statt einer Zehntelsekunde. Stürzt sie mit Vulkan ab, nimmt PRSM ab dann den Prozessor. Worauf sie läuft, zeigt ⚙.
@@ -24,7 +26,7 @@ Ein Fenster für alle Projekte: Terminals, gemerkte Befehle, Dateien und Git. Je
   - Strg+Umschalt+D teilt nach rechts, Strg+Umschalt+U nach unten. Dasselbe geht über die Knöpfe rechts in der Tableiste.
   - Einen Tab auf eine Kachel ziehen: Er dockt links, rechts, oben oder unten an. Verweilt man beim Ziehen kurz über einem anderen Tab, öffnet sich dieser.
   - Kacheln verschiebt man an ihrer Kopfzeile. Auf der Tableiste losgelassen, wird eine Kachel wieder ein eigener Tab.
-  - Trenner ziehen ändert die Größe, Alt+Pfeiltasten wechselt zwischen den Kacheln.
+  - Dragging a divider resizes, Alt+arrow keys (Mac: ⌥⌘+arrow keys) move between panes.
 - **Umbenennen**: Doppelklick auf einen Tab oder F2. Kacheln benennt man per Doppelklick auf ihre Kopfzeile um.
 - **Befehle**: Alles, was du in einem Terminal eintippst, landet automatisch im Verlauf des Projekts, mit Ordner und Erfolg oder Fehler. Mit ☆ merkst du dir einen Befehl unter einem Namen. ▶ startet ihn in einem neuen Tab, ↵ im aktiven Terminal. Skripte aus der `package.json` werden automatisch angeboten.
 - **Suche** (Strg+Umschalt+P): Projekte und gemerkte Befehle aller Projekte, z. B. „glimmis dev“ und Enter.
@@ -40,6 +42,8 @@ Ein Fenster für alle Projekte: Terminals, gemerkte Befehle, Dateien und Git. Je
 
 ## Starten
 
+Requirements: Node.js (24 or newer) and Git. On Linux, `npm install` also needs a C++ compiler and Python 3, because it builds the terminal library node-pty there itself (Debian/Ubuntu: `sudo apt install build-essential python3`).
+
 ```powershell
 cd C:\dev\cockpit
 npm install          # lädt auch Electron (über den Proxy aus der npm-Konfiguration)
@@ -47,22 +51,31 @@ npm run build
 npm start
 ```
 
-Danach in PRSM über ⚙ (unten links):
+The same on the Mac and on Linux, just in a folder like `~/dev/cockpit`.
 
-- **Verknüpfungen anlegen**: Startmenü und Desktop. Zum Anheften an die Taskleiste: Startmenü → PRSM → An Taskleiste anheften.
-- **Explorer-Rechtsklick einrichten**: „In PRSM öffnen“ auf jedem Ordner. Unter Windows 11 steht es unter „Weitere Optionen anzeigen“. Ist PRSM schon offen, wird der Ordner dort als Projekt geöffnet.
-- **Spracheingabe einrichten**: lädt das Sprachmodell (siehe oben).
+Then, in PRSM via ⚙ (bottom left):
 
-Ordner lassen sich auch einfach aus dem Explorer auf das Fenster ziehen.
+- Windows:
+  - **Create shortcuts**: Start menu and desktop. To pin it to the taskbar: Start menu → PRSM → Pin to taskbar.
+  - **Set up Explorer right-click**: “Open in PRSM” on every folder. On Windows 11 it is under “Show more options”. If PRSM is already open, the folder opens there as a project.
+- Linux: **Add to application menu** creates `~/.local/share/applications/prsm.desktop`. PRSM then appears in the application menu, and in the file manager “Open with …” → PRSM opens a folder as a project.
+- Mac: nothing of this yet. It needs an app bundle; until then PRSM starts with `npm start`.
+- **Voice input setup**: downloads the speech model (see above).
 
-Die Verknüpfungen starten die gebaute Fassung. Nach Codeänderungen also `npm run build` ausführen.
+You can also simply drag folders from Explorer, Finder or your file manager onto the window.
+
+Shortcuts and the menu entry start the built version. So run `npm run build` after code changes.
 
 ## Entwickeln
 
 ```powershell
 npm run dev        # mit Hot-Reload (Strg+R lädt neu, F12 öffnet die DevTools)
-npm test           # Typprüfung, Markdown-Tests, Build und Rauchtest mit Screenshots (out/smoke)
+npm test           # typecheck, Markdown and shell tests, build and smoke test with screenshots (out/smoke)
 ```
+
+On GitHub, `npm test` runs on every push on Windows, macOS and Linux (`.github/workflows/test.yml`); the screenshots are attached to the run as an artifact.
+
+`scripts/check-shells.mjs` starts every installed shell without Electron and checks that it reports to PRSM what happens in it and that it loads the user's startup files: PowerShell and Git Bash on Windows, otherwise bash, zsh and pwsh. The smoke tests run with the shell PRSM starts anyway. With `$env:PRSM_SHELL = "bash"` you test the app with bash on Windows, i.e. the path macOS and Linux take.
 
 Die Testfenster öffnen sich im Hintergrund, außerhalb des Bildschirms und ohne Fokus, damit sie nicht über deiner Arbeit aufpoppen. Mit `$env:PRSM_TEST_SHOW = "1"` siehst du ihnen zu.
 
@@ -72,8 +85,8 @@ Die Testfenster öffnen sich im Hintergrund, außerhalb des Bildschirms und ohne
 
 Aufbau:
 
-- `src/main`: Electron-Hauptprozess: Fenster, Projektliste (`%APPDATA%\prsm\prsm-state.json`; eine Liste aus der Zeit als „Cockpit“ wird beim ersten Start übernommen), Terminals über node-pty/ConPTY, Dateien, Git.
-- `src/main/pty.ts`: Die PowerShell-Integration. Der Prompt meldet über unsichtbare OSC-Sequenzen (7777) den letzten Befehl, ob er erfolgreich war, und den aktuellen Ordner. Beim Enter meldet die Shell außerdem die genaue Eingabezeile. Dein eigener Prompt aus `$PROFILE` bleibt erhalten.
+- `src/main`: Electron main process: window, project list (`prsm-state.json` in the data folder; a list from the time PRSM was called “Cockpit” is taken over on first start), terminals via node-pty (ConPTY on Windows), files, Git, system integration (`desktop.ts`).
+- `src/main/shells.ts` and `resources/shell`: which shell a terminal gets, and its startup scripts for PowerShell, bash and zsh. Via invisible OSC sequences (7777) the prompt reports the last command, whether it succeeded, and the current folder. On Enter the shell also reports the exact input line. Your own prompt and startup files are kept.
 - `src/main/session.ts` und `src/renderer/src/session.ts`: Der Arbeitsstand für den nächsten Start und die Rückfrage beim Schließen. Den Inhalt von damals gibt die Shell beim Start selbst aus, weil ConPTY alles löscht, was vorher im Terminal stand.
 - `src/main/stt.ts`, `src/main/stt-worker.ts` und `src/renderer/src/dictation.ts`: Die Spracheingabe. Die Oberfläche nimmt über ein AudioWorklet mit 16 kHz auf. Der Hauptprozess lädt das Modell herunter und startet die Erkennung in einem eigenen Prozess (Electron `utilityProcess`), damit ein abstürzender Grafiktreiber PRSM nicht mitreißt.
 - `src/preload`: die schmale, typisierte Brücke (`window.prsm`).

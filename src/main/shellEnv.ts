@@ -9,10 +9,26 @@ import { delimiter, dirname, join, resolve } from 'node:path';
  *   - npm_*-Variablen, INIT_CWD, NODE: npm und andere Werkzeuge halten das Terminal für ein laufendes npm-Skript
  *   - PATH-Einträge …\node_modules\.bin und node-gyp-bin: `tsc`, `vite` usw. kämen aus PRSMs eigenem node_modules
  * Was der Nutzer selbst dauerhaft gesetzt hat (unter Windows Benutzer- und Systemvariablen), bleibt.
+ *
+ * On macOS and Linux, add what an ordinary terminal brings along: LANG (a Mac app started from the
+ * Dock has none, and umlauts in the shell would break) and COLORTERM for true color. On Linux, Electron
+ * changes XDG_CURRENT_DESKTOP and keeps the real value; that one comes back.
+ * systemLocale: e.g. "de-DE" (app.getSystemLocale()).
  */
-export function terminalEnv(base: NodeJS.ProcessEnv): Record<string, string> {
+export function terminalEnv(base: NodeJS.ProcessEnv, systemLocale = '', platform: NodeJS.Platform = process.platform): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(base)) if (value !== undefined) env[key] = value;
+  if (platform !== 'win32') {
+    if (!env.LANG && !env.LC_ALL && !env.LC_CTYPE) {
+      const m = /^([a-z]{2,3})[-_]([A-Z]{2})\b/.exec(systemLocale);
+      env.LANG = m ? `${m[1]}_${m[2]}.UTF-8` : 'en_US.UTF-8';
+    }
+    env.COLORTERM ??= 'truecolor';
+    if (env.ORIGINAL_XDG_CURRENT_DESKTOP !== undefined) {
+      env.XDG_CURRENT_DESKTOP = env.ORIGINAL_XDG_CURRENT_DESKTOP;
+      delete env.ORIGINAL_XDG_CURRENT_DESKTOP;
+    }
+  }
   const launchedByNpm = !!base.npm_lifecycle_event;
   const userSet = userSetVariables();
   for (const key of Object.keys(env)) {

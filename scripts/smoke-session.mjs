@@ -7,11 +7,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron } from 'playwright-core';
+import { electronPath, sleepCommand, sumCommand, waitBelowRestored, waitPrompt } from './smoke-lib.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = resolve(process.argv[2] ?? join(root, 'out', 'smoke'));
 mkdirSync(outDir, { recursive: true });
-const exe = join(root, 'node_modules', 'electron', 'dist', 'electron.exe');
 
 const work = mkdtempSync(join(tmpdir(), 'prsm-session-'));
 const project = join(work, 'Weitermachen');
@@ -20,7 +20,7 @@ writeFileSync(join(project, 'notizen.md'), '# Notizen\n');
 const userData = join(work, 'userdata');
 const sessionFile = join(userData, 'prsm-session.json');
 
-const RUNNING = 'Start-Sleep -Seconds 300';
+const RUNNING = sleepCommand(300);
 const visiblePage = '.tab-page[style*="flex"]';
 
 let failed = false;
@@ -30,7 +30,7 @@ const check = (ok, label) => {
 };
 
 async function launch(args) {
-  const app = await electron.launch({ executablePath: exe, args: [root, ...args], env: { ...process.env, PRSM_USER_DATA: userData } });
+  const app = await electron.launch({ executablePath: electronPath, args: [root, ...args], env: { ...process.env, PRSM_USER_DATA: userData } });
   const page = await app.firstWindow();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -62,18 +62,16 @@ async function closeConfirmed(app, page, quit) {
 }
 
 const paneText = (page, index) => page.locator(`${visiblePage} .pane`).nth(index).evaluate((el) => el.textContent ?? '');
-const waitPaneText = (page, index, text, timeout = 20000) =>
-  page.waitForFunction(([sel, i, t]) => (document.querySelectorAll(`${sel} .pane`)[i]?.textContent ?? '').includes(t), [visiblePage, index, text], { timeout });
 
 // ---------------------------------------------------------------- Tag 1: arbeiten und schließen
 {
   const { app, page, errors, quit } = await launch([project]);
   try {
-    await page.waitForFunction((sel) => document.querySelector(sel)?.textContent?.includes('PS '), visiblePage, { timeout: 20000 });
+    await waitPrompt(page, visiblePage);
     await page.click('.terminal-pane');
     await page.keyboard.type('cd unterordner');
     await page.keyboard.press('Enter');
-    await page.keyboard.type('Write-Output "gestern-$(20+22)"');
+    await page.keyboard.type(sumCommand('gestern', 20, 22));
     await page.keyboard.press('Enter');
     await page.waitForFunction((sel) => document.querySelector(sel)?.textContent?.includes('gestern-42'), visiblePage, { timeout: 10000 });
 
@@ -82,9 +80,9 @@ const waitPaneText = (page, index, text, timeout = 20000) =>
     await page.keyboard.press('Enter');
 
     // rechts daneben ein zweites Terminal, in dem beim Schließen noch etwas läuft
-    await page.click('.tabbar-actions .pane-btn[title^="Rechts daneben"]');
+    await page.click('.tabbar-actions .pane-btn[title^="Terminal to the right"]');
     await page.waitForFunction((sel) => document.querySelectorAll(`${sel} .pane`).length === 2, visiblePage, { timeout: 5000 });
-    await waitPaneText(page, 1, 'PS ');
+    await waitPrompt(page, `${visiblePage} .pane`, { index: 1 });
     await page.keyboard.type(RUNNING);
     await page.keyboard.press('Enter');
     await page.waitForFunction(([sel, t]) => document.querySelector(`${sel} .pane.focused .pane-title`)?.textContent === t, [visiblePage, RUNNING], { timeout: 5000 });
@@ -132,8 +130,10 @@ if (!failed) {
     check((await page.locator('.tab.active .tab-title').textContent()) === 'Arbeit', 'Aktiver Tab wiederhergestellt');
     check((await page.locator(`${visiblePage} .pane`).count()) === 2, 'Kacheln wiederhergestellt');
 
-    await waitPaneText(page, 0, 'unterordner>');
-    check(true, 'Terminal startet im Ordner von gestern');
+    // the pane title follows the folder the shell reports at its prompt
+    await waitPrompt(page, `${visiblePage} .pane`);
+    const folder = await page.locator(`${visiblePage} .pane .pane-title`).first().textContent();
+    check(folder === 'unterordner', "Terminal starts in yesterday's folder: " + folder);
     // ConPTY zeichnet beim Ändern der Größe neu: der alte Inhalt muss das überstehen
     await app.evaluate(({ BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows()[0];
@@ -144,7 +144,7 @@ if (!failed) {
     const first = await paneText(page, 0);
     check(first.includes('gestern-42') && first.includes('Stand vom'), 'Inhalt von gestern steht sichtbar über dem neuen Prompt');
 
-    await waitPaneText(page, 1, '> ' + RUNNING);
+    await waitBelowRestored(page, `${visiblePage} .pane`, RUNNING, { index: 1 });
     await page.waitForTimeout(1000);
     const titleBefore = await page.locator(`${visiblePage} .pane .pane-title`).nth(1).textContent();
     check(titleBefore !== RUNNING, 'Befehl von gestern steht in der Eingabezeile, läuft aber nicht: ' + titleBefore);

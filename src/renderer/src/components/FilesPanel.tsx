@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { DirEntry, GitStatus, Project } from '../../../shared/types';
 import { api } from '../api';
-import { dirName, joinPath, normalize, relativeTo } from '../paths';
+import { dirName, joinPath, normalize, pathKey, relativeTo, SEP, toSlash, withSep } from '../paths';
+import { FILE_MANAGER } from '../platform';
 import { copyPrompt, notify, openDiff, openFile, openTerminal, showMenu, type Workspace } from '../store';
 import { FileIcon } from './FileIcon';
 import { statusLetter } from './GitParts';
@@ -23,7 +24,7 @@ interface DirChange {
   count: number;
 }
 
-/** Nicht committete Änderungen im Projektordner. Schlüssel sind absolute Pfade in Kleinbuchstaben. */
+/** Uncommitted changes in the project folder. Keys are absolute paths as pathKey. */
 interface Changes {
   files: Map<string, FileChange>;
   dirs: Map<string, DirChange>;
@@ -38,18 +39,18 @@ const DIR_RANK = { conflict: 3, modified: 2, added: 1 } as const;
 function collectChanges(status: GitStatus | null, projectPath: string): Changes {
   if (!status?.isRepo || status.files.length === 0) return NO_CHANGES;
   const changes: Changes = { files: new Map(), dirs: new Map(), deleted: [] };
-  const root = normalize(projectPath).toLowerCase();
+  const root = pathKey(normalize(projectPath));
   for (const f of status.files) {
     // Liegt die Datei außerhalb des Projektordners (Projekt ist ein Unterordner des Repositorys)?
     if (!f.path.startsWith(status.prefix)) continue;
     const abs = joinPath(projectPath, f.path.slice(status.prefix.length));
     const st = statusLetter(f);
-    changes.files.set(abs.toLowerCase(), st);
+    changes.files.set(pathKey(abs), st);
     if (st.letter === 'D') changes.deleted.push(abs);
     const cls: DirChange['cls'] = st.letter === '!' ? 'conflict' : st.cls === 'added' ? 'added' : 'modified';
     // jeden Ordner zwischen Datei und Projektordner markieren
-    for (let dir = dirName(abs); dir.length > root.length && dir.toLowerCase().startsWith(root); dir = dirName(dir)) {
-      const key = dir.toLowerCase();
+    for (let dir = dirName(abs); dir.length > root.length && pathKey(dir).startsWith(root); dir = dirName(dir)) {
+      const key = pathKey(dir);
       const old = changes.dirs.get(key);
       changes.dirs.set(key, { cls: old && DIR_RANK[old.cls] >= DIR_RANK[cls] ? old.cls : cls, count: (old?.count ?? 0) + 1 });
     }
@@ -95,16 +96,16 @@ interface Ghost {
 /** Gelöschte Dateien und Ordner, die direkt in `dir` lagen und deshalb nicht mehr aufgelistet werden. */
 function ghostsIn(dir: string, entries: DirEntry[], deleted: string[]): Ghost[] {
   if (deleted.length === 0) return [];
-  const prefix = normalize(dir).toLowerCase().replace(/\\?$/, '\\');
-  const existing = new Set(entries.map((e) => e.name.toLowerCase()));
+  const prefix = pathKey(withSep(normalize(dir)));
+  const existing = new Set(entries.map((e) => pathKey(e.name)));
   const found = new Map<string, Ghost>();
   for (const abs of deleted) {
-    if (!abs.toLowerCase().startsWith(prefix)) continue;
+    if (!pathKey(abs).startsWith(prefix)) continue;
     const rest = abs.slice(prefix.length);
-    const name = rest.split('\\')[0]!;
-    if (existing.has(name.toLowerCase())) continue;
-    const old = found.get(name.toLowerCase());
-    found.set(name.toLowerCase(), { name, path: joinPath(dir, name), isDir: rest.includes('\\'), count: (old?.count ?? 0) + 1 });
+    const name = rest.split(SEP)[0]!;
+    if (existing.has(pathKey(name))) continue;
+    const old = found.get(pathKey(name));
+    found.set(pathKey(name), { name, path: joinPath(dir, name), isDir: rest.includes(SEP), count: (old?.count ?? 0) + 1 });
   }
   return [...found.values()];
 }
@@ -131,9 +132,9 @@ function entryMenu(project: Project, entry: DirEntry, x: number, y: number): voi
       : [
           { label: 'Öffnen', action: () => openFile(project.id, entry.path) },
           { label: 'Mit Standard-App öffnen', action: () => api.openWithDefaultApp(entry.path) },
-          { label: 'Terminal im Ordner öffnen', action: () => openTerminal(project.id, { cwd: entry.path.replace(/[\\/][^\\/]+$/, '') }) },
+          { label: 'Open terminal in folder', action: () => openTerminal(project.id, { cwd: dirName(entry.path) }) },
         ]),
-    { label: 'Im Explorer zeigen', action: () => api.revealInExplorer(entry.path) },
+    { label: `Show in ${FILE_MANAGER}`, action: () => api.revealInExplorer(entry.path) },
     { separator: true },
     { label: 'Relativen Pfad kopieren', action: () => api.clipboardWrite(rel) },
     { label: 'Vollständigen Pfad kopieren', action: () => api.clipboardWrite(entry.path) },
@@ -172,7 +173,7 @@ function DirChildren({ project, ws, path, depth, refreshKey, changes }: DirProps
         if (row.ghost) return <GhostRow key={'ghost:' + row.path} project={project} ghost={row.ghost} depth={depth} />;
         const entry: DirEntry = { name: row.name, path: row.path, isDir: row.isDir };
         const open = ws.expanded.has(entry.path);
-        const key = entry.path.toLowerCase();
+        const key = pathKey(entry.path);
         const fileChange = entry.isDir ? undefined : changes.files.get(key);
         const dirChange = entry.isDir ? changes.dirs.get(key) : undefined;
         const gitCls = fileChange?.cls ?? dirChange?.cls;
@@ -235,7 +236,7 @@ function DirChildren({ project, ws, path, depth, refreshKey, changes }: DirProps
 
 /** Eine gelöschte, noch nicht committete Datei (oder ein ganzer Ordner davon). Klick zeigt die Änderung. */
 function GhostRow({ project, ghost, depth }: { project: Project; ghost: Ghost; depth: number }) {
-  const showDiff = (): void => openDiff(project.id, { type: 'file', file: relativeTo(project.path, ghost.path).replace(/\\/g, '/'), untracked: false });
+  const showDiff = (): void => openDiff(project.id, { type: 'file', file: toSlash(relativeTo(project.path, ghost.path)), untracked: false });
   return (
     <div
       class={'tree-row ghost' + (ghost.isDir ? ' dir' : '')}

@@ -3,6 +3,7 @@ import type { FileContent, Project } from '../../../shared/types';
 import { api } from '../api';
 import { commentsPrompt, countComments, insertComment, parseBlocks, removeRange } from '../markdown';
 import { dirName, joinPath, relativeTo, toFileUrl } from '../paths';
+import { FILE_MANAGER, isMod } from '../platform';
 import { copyPrompt, openDialog, openFile, showToast } from '../store';
 
 const IMAGE_RE = /\.(png|jpe?g|gif|svg|webp|ico|bmp)$/i;
@@ -46,8 +47,8 @@ export function FileView({ project, path }: Props) {
       </span>
       <span class="spacer" />
       {extra}
-      <button class="btn small" title="Im Explorer zeigen" onClick={() => api.revealInExplorer(path)}>
-        Explorer
+      <button class="btn small" title={`Show in ${FILE_MANAGER}`} onClick={() => api.revealInExplorer(path)}>
+        {FILE_MANAGER[0]!.toUpperCase() + FILE_MANAGER.slice(1)}
       </button>
       <button class="btn small" title="Mit Standard-App öffnen" onClick={() => api.openWithDefaultApp(path)}>
         Extern öffnen
@@ -207,7 +208,7 @@ function MarkdownView({ project, path, text, eol, toolbar }: MdProps) {
           spellcheck={false}
           onInput={(e) => setEditing((e.currentTarget as HTMLTextAreaElement).value)}
           onKeyDown={async (e) => {
-            if (e.ctrlKey && e.key.toLowerCase() === 's') {
+            if (isMod(e) && e.key.toLowerCase() === 's') {
               e.preventDefault();
               await save(editing);
               setEditing(null);

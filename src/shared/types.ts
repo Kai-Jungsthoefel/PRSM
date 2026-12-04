@@ -94,6 +94,14 @@ export type FileContent =
   | { kind: 'too-large'; size: number }
   | { kind: 'missing' };
 
+/** The shell of a terminal; decides e.g. how a command changes into another folder. */
+export type ShellKind = 'pwsh' | 'bash' | 'zsh';
+
+/** Answer to ptyCreate */
+export interface PtyInfo {
+  shell: ShellKind;
+}
+
 export interface PtyCreateOptions {
   id: string;
   cwd: string;
@@ -145,7 +153,8 @@ export interface PrsmApi {
   /** wait = Rückfrage läuft, close = jetzt schließen, stay = offen bleiben */
   answerClose(answer: 'wait' | 'close' | 'stay'): void;
 
-  ptyCreate(opts: PtyCreateOptions): Promise<void>;
+  /** null if the terminal already exists */
+  ptyCreate(opts: PtyCreateOptions): Promise<PtyInfo | null>;
   ptyWrite(id: string, data: string): void;
   ptyResize(id: string, cols: number, rows: number): void;
   ptyKill(id: string): void;
@@ -187,9 +196,11 @@ export interface PrsmApi {
   /** Wandelt eine Aufnahme (16 kHz mono, Samples von -1 bis 1) in Text um. */
   sttTranscribe(samples: Float32Array): Promise<string>;
 
+  /** Windows only: “Open in PRSM” in the right-click menu of folders */
   setupExplorerMenu(): Promise<string>;
+  /** Windows: shortcuts in the Start menu and on the desktop; Linux: entry in the application menu */
   setupShortcuts(): Promise<string>;
-  /** Färbt die Fensterknöpfe (Titelleiste) passend zum aktiven Projekt. */
+  /** Colors the window buttons (title bar) to match the active project; no effect on the Mac. */
   setTitleBarColor(background: string, symbols: string): void;
 }
 

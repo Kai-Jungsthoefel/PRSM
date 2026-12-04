@@ -11,10 +11,20 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron } from 'playwright-core';
+import { clearCommand, electronPath, isMac, isWindows, waitPrompt } from './smoke-lib.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const exe = join(root, 'node_modules', 'electron', 'dist', 'electron.exe');
-const sttDir = process.env.PRSM_STT_DIR ?? join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'prsm', 'stt');
+// as in src/main/stt.ts
+const sttDir =
+  process.env.PRSM_STT_DIR ??
+  (isWindows
+    ? join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'prsm', 'stt')
+    : isMac
+      ? join(homedir(), 'Library', 'Application Support', 'prsm', 'stt')
+      : join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'prsm', 'stt'));
+// the key to hold: right Ctrl, on the Mac right ⌥
+const HOLD = isMac ? 'AltRight' : 'ControlRight';
+const HOLD_NAME = isMac ? 'right ⌥' : 'right Ctrl';
 const sttReady = existsSync(join(sttDir, 'ggml-parakeet-tdt-0.6b-v3-q8_0.bin'));
 
 const work = mkdtempSync(join(tmpdir(), 'prsm-stt-'));
@@ -32,7 +42,7 @@ const visiblePage = '.tab-page[style*="flex"]';
 
 async function launch(env, extraArgs = []) {
   const app = await electron.launch({
-    executablePath: exe,
+    executablePath: electronPath,
     args: [root, project, ...extraArgs],
     env: { ...process.env, PRSM_USER_DATA: join(work, 'userdata-' + Math.random().toString(36).slice(2)), ...env },
   });
@@ -43,7 +53,7 @@ async function launch(env, extraArgs = []) {
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     // großzügig: Laufen andere Electron-Tests gleichzeitig, startet die App deutlich langsamer
     await page.waitForSelector('.xterm-rows', { timeout: 45000 });
-    await page.waitForFunction((sel) => document.querySelector(sel)?.textContent?.includes('PS '), visiblePage, { timeout: 30000 });
+    await waitPrompt(page, visiblePage, { timeout: 30000 });
     await page.click('.terminal-pane');
     return { app, page, errors };
   } catch (err) {
@@ -59,12 +69,10 @@ const terminalText = (page) => page.evaluate((sel) => document.querySelector(`${
 /** Eingabezeile verwerfen und den Bildschirm leeren: xterm zeigt nur die sichtbaren Zeilen, alte Treffer würden mitzählen oder wegrollen. */
 async function clearTerminal(page) {
   await page.keyboard.press('Escape');
-  await page.keyboard.type('cls');
+  await page.keyboard.type(clearCommand);
   await page.keyboard.press('Enter');
-  await page.waitForFunction((sel) => {
-    const text = document.querySelector(`${sel} .xterm-rows`)?.textContent ?? '';
-    return text.includes('PS ') && !/anmeldung/i.test(text.replace(/\s+/g, ''));
-  }, visiblePage, { timeout: 10000 });
+  await page.waitForFunction((sel) => !/anmeldung/i.test((document.querySelector(`${sel} .xterm-rows`)?.textContent ?? '').replace(/\s+/g, '')), visiblePage, { timeout: 10000 });
+  await waitPrompt(page, visiblePage, { timeout: 10000 });
 }
 
 /** Der eingefügte Text geht erst durch PowerShell und kommt dann zurück auf den Bildschirm: bis zu 5 s darauf warten. */
@@ -83,23 +91,23 @@ async function terminalTextWithHit(page) {
   try {
     check((await page.locator('.tabbar-actions .pane-btn.mic').count()) === 1, 'Mikrofon-Knopf in der Tableiste');
 
-    await page.keyboard.down('ControlRight');
+    await page.keyboard.down(HOLD);
     await page.waitForTimeout(80);
-    await page.keyboard.up('ControlRight');
+    await page.keyboard.up(HOLD);
     await page.waitForTimeout(500);
-    check((await page.locator('.dialog').count()) === 0, 'Kurzes Antippen der rechten Strg-Taste tut nichts');
+    check((await page.locator('.dialog').count()) === 0, `Briefly tapping ${HOLD_NAME} does nothing`);
 
-    await page.keyboard.down('ControlRight');
+    await page.keyboard.down(HOLD);
     await page.waitForTimeout(60);
     await page.keyboard.press('KeyC');
     await page.waitForTimeout(400);
-    await page.keyboard.up('ControlRight');
+    await page.keyboard.up(HOLD);
     await page.waitForTimeout(200);
-    check((await page.locator('.dialog').count()) === 0, 'Rechte Strg + C bleibt ein normales Tastenkürzel');
+    check((await page.locator('.dialog').count()) === 0, `${HOLD_NAME} + C stays a normal shortcut`);
 
-    await page.keyboard.down('ControlRight');
+    await page.keyboard.down(HOLD);
     await page.waitForSelector('.dialog', { timeout: 3000 }).catch(() => {});
-    await page.keyboard.up('ControlRight');
+    await page.keyboard.up(HOLD);
     const title = await page.locator('.dialog h2').textContent().catch(() => '');
     const buttons = await page.locator('.dialog .dialog-buttons button').allTextContents();
     check(title === 'Spracheingabe einrichten?' && buttons.includes('Abbrechen') && buttons.includes('Herunterladen'), 'Halten ohne Modell bietet die Einrichtung an: ' + JSON.stringify(buttons));
@@ -147,12 +155,12 @@ function speakToWav(file) {
   return (statSync(file).size - 44) / 32000;
 }
 
-/** Hält die rechte Strg-Taste, solange der Satz läuft, und misst die Zeit vom Loslassen bis zum Text. */
+/** Holds right Ctrl (or right ⌥) while the sentence plays and measures the time from release to text. */
 async function dictate(page, holdMs, read) {
-  await page.keyboard.down('ControlRight');
+  await page.keyboard.down(HOLD);
   await page.waitForSelector('.dictation.recording', { timeout: 3000 });
   await page.waitForTimeout(holdMs);
-  await page.keyboard.up('ControlRight');
+  await page.keyboard.up(HOLD);
   const released = Date.now();
   await page.waitForSelector('.dictation', { state: 'detached', timeout: 60000 });
   return { ms: Date.now() - released, text: await read() };
@@ -162,6 +170,8 @@ const backendOf = (page) => page.evaluate(() => window.prsm.sttStatus().then((s)
 
 if (!sttReady) {
   console.log('ÜBERSPRUNGEN  Erkennung: Spracheingabe ist nicht eingerichtet (⚙ → Spracheingabe einrichten)');
+} else if (!isWindows) {
+  console.log('SKIPPED      Recognition: the test sentence comes from Windows speech synthesis');
 } else {
   const wav = join(work, 'satz.wav');
   const seconds = speakToWav(wav);

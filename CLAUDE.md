@@ -1,6 +1,6 @@
 # PRSM – Hinweise für KI-Agenten
 
-PRSM (**P**rojects · **R**epos · **S**hells · **M**arkdown, gesprochen „Prism“) ist eine Electron-App für Windows: ein Fenster mit Terminals, gemerkten Befehlen, Dateien und Git für alle Projekte, jedes Projekt in seiner eigenen Farbe. Was sie für Nutzer kann, steht in der `README.md`.
+PRSM (**P**rojects · **R**epos · **S**hells · **M**arkdown, gesprochen „Prism“) ist eine Electron-App für Windows, macOS und Linux: ein Fenster mit Terminals, gemerkten Befehlen, Dateien und Git für alle Projekte, jedes Projekt in seiner eigenen Farbe. Was sie für Nutzer kann, steht in der `README.md`.
 
 ## Kommentare in Markdown-Dateien
 
@@ -24,10 +24,11 @@ npm run typecheck  # nur die Typprüfung
 ## Aufbau
 
 - `src/main/`: Electron-Hauptprozess
-  - `index.ts`: Fenster, alle IPC-Handler (`registerIpc`), Explorer-Menü und Verknüpfungen
-  - `store.ts`: Projektliste in `%APPDATA%\prsm\prsm-state.json`; `normalizePath` macht aus Windows-Kurznamen (`C:\Users\ABCDEF~1\…`) lange Pfade
-  - `pty.ts`: Terminals über node-pty/ConPTY. Der PowerShell-Prompt meldet per OSC 7777 den letzten Befehl, ob er erfolgreich war, und den Ordner; beim Enter meldet die Shell die genaue Eingabezeile (`run`). Die Umgebung der Terminals baut `shellEnv.ts`: ohne `NODE_ENV`, `npm_*`, `INIT_CWD` und die PATH-Einträge von `npm start`, außer der Nutzer hat sie dauerhaft gesetzt.
-  - `session.ts`: Arbeitsstand in `%APPDATA%\prsm\prsm-session.json` und die Rückfrage vor dem Schließen (`guardClose`). Aufgeräumt wird erst in `will-quit`, nicht in `before-quit`: Bis dahin kann der Nutzer das Schließen noch abbrechen.
+  - `index.ts`: Fenster und alle IPC-Handler (`registerIpc`)
+  - `desktop.ts`: Einbindung ins System: Symbol, Explorer-Menü und Verknüpfungen (Windows), Eintrag im Anwendungsmenü (Linux), Menüleiste (macOS; ohne das Menü „Bearbeiten“ gehen Cmd+C/V in Eingabefeldern nicht)
+  - `store.ts`: Projektliste in `prsm-state.json` im Datenordner (`%APPDATA%\prsm`, `~/Library/Application Support/prsm`, `~/.config/prsm`); `normalizePath` macht aus Windows-Kurznamen (`C:\Users\ABCDEF~1\…`) lange Pfade, `samePath` vergleicht nur unter Linux mit Groß- und Kleinschreibung
+  - `pty.ts`: Terminals über node-pty (unter Windows ConPTY). Welche Shell ein Terminal bekommt und wie sie startet, steht in `shells.ts`: Windows PowerShell 7 bzw. Windows PowerShell, sonst `$SHELL`, wenn es bash, zsh oder pwsh ist; `PRSM_SHELL` wählt eine andere (unter Windows `PRSM_SHELL=bash` für Git Bash). Die Startskripte liegen in `resources/shell` (`prsm.ps1`, `bash/prsm.bash`, `zsh/.zshrc` usw., immer LF). Sie laden die Startdateien des Nutzers und melden per OSC 7777 den letzten Befehl und ob er erfolgreich war (`cmd`: „1“/„0“, Zeilenumbruch, Befehl), den Ordner (`prompt`), den Beginn der Eingabezeile (`input`) und beim Enter die genaue Eingabezeile (`run`). Die Umgebung der Terminals baut `shellEnv.ts`: ohne `NODE_ENV`, `npm_*`, `INIT_CWD` und die PATH-Einträge von `npm start`, außer der Nutzer hat sie dauerhaft gesetzt; außerhalb von Windows mit `LANG` und `COLORTERM`.
+  - `session.ts`: Arbeitsstand in `prsm-session.json` im Datenordner und die Rückfrage vor dem Schließen (`guardClose`). Aufgeräumt wird erst in `will-quit`, nicht in `before-quit`: Bis dahin kann der Nutzer das Schließen noch abbrechen.
   - `files.ts`: Dateibaum, Lesen und Schreiben, Dateibeobachter, eingefügte Bilder
   - `stt.ts` und `stt-worker.ts`: Spracheingabe mit Parakeet über `@fugood/whisper.node`. `stt.ts` lädt das Modell (feste Prüfsumme) und startet `stt-worker.ts` als eigenen `utilityProcess`: Vulkan, auf dem Mac Metal, sonst CPU; nach einem Vulkan-Absturz dauerhaft CPU. `PRSM_STT_VARIANT=default` erzwingt die CPU, `PRSM_STT_DIR` einen anderen Modellordner.
   - `git.ts`: Git-Aufrufe
@@ -35,7 +36,9 @@ npm run typecheck  # nur die Typprüfung
 - `src/shared/types.ts`: gemeinsame Typen, darunter `PrsmApi`
 - `src/renderer/src/`: Oberfläche mit Preact (nicht React)
   - `store.ts`: der zentrale Zustand und alle Aktionen. Komponenten lesen ihn mit `useStore()`. Wer den Zustand ändert, ruft danach `notify()` auf.
-  - `terminals.ts`: xterm-Sitzungen, Einfügen, Erkennung laufender KI-Agenten (`isAgent`)
+  - `terminals.ts`: xterm-Sitzungen, Einfügen, Erkennung laufender KI-Agenten (`isAgent`); `commandIn` baut „erst in den Ordner, dann der Befehl“ für die Shell des Terminals
+  - `platform.ts`: das Betriebssystem im Renderer, `isMod` (Strg bzw. ⌘), `keys('Mod+Shift+P')` für Kürzel-Beschriftungen („Strg+Umschalt+P“ bzw. „⇧⌘P“), `FILE_MANAGER` (Explorer, Finder, Dateimanager)
+  - `paths.ts`: Pfade je System (`\` unter Windows, sonst `/`); `pathKey` zum Vergleichen
   - `dictation.ts`: Spracheingabe im Fenster: rechte Strg-Taste (Mac: rechte ⌥) bzw. 🎤, Aufnahme über `recorder-worklet.js` mit 16 kHz, Einfügen ins fokussierte Eingabefeld oder ins aktive Terminal, nie mit Enter
   - `layout.ts`: Kacheln eines Tabs als Baum
   - `session.ts`: Arbeitsstand für den nächsten Start sichern und wiederherstellen. Neue Felder in `Workspace` oder `Tab`, die einen Neustart überleben sollen, gehören hier mit hinein.
@@ -52,6 +55,9 @@ npm run typecheck  # nur die Typprüfung
 ## Tests
 
 - `scripts/check-md.mjs` prüft `markdown.ts` ohne Electron.
+- `scripts/check-shells.mjs` startet jede vorhandene Shell über node-pty ohne Electron, mit eigenem Home-Ordner, und prüft die OSC-Meldungen, den Inhalt vom letzten Mal und das Laden der Startdateien. Unter Windows PowerShell und Git Bash, sonst bash, zsh und pwsh. Änderungen an `resources/shell` immer damit prüfen.
+- `scripts/smoke-lib.mjs` enthält, was die Rauchtests je System brauchen: Electron-Pfad, `MOD`, Shell-Befehle (`sumCommand`, `sleepCommand` …) und `waitPrompt`. Tippen die Tests etwas ins Terminal, dann über diese Helfer, nicht als PowerShell-Befehl. `PRSM_SHELL=bash node scripts/smoke.mjs` prüft unter Windows den bash-Weg der App.
+- `.github/workflows/test.yml` führt `npm test` unter Windows, macOS und Linux aus.
 - `scripts/smoke.mjs` startet die gebaute App mit Playwright und einem Testprojekt unter `%TEMP%`. Die Variable `PRSM_USER_DATA` gibt der App einen eigenen Datenordner, damit die echte Projektliste unberührt bleibt. Screenshots landen in `out/smoke/`. Nach Änderungen an der Oberfläche sieh sie dir an.
 - Mit `PRSM_USER_DATA` öffnet PRSM sein Fenster im Hintergrund (außerhalb des Bildschirms, ohne Fokus und Taskleiste), damit Testläufe nicht über der Arbeit des Nutzers aufpoppen. `PRSM_TEST_SHOW=1` zeigt es zum Zuschauen.
 - `scripts/smoke-session.mjs` schließt die App und startet sie mit demselben Datenordner neu. Er prüft, ob der Arbeitsstand zurückkommt.
@@ -61,6 +67,7 @@ npm run typecheck  # nur die Typprüfung
 ## Regeln und Fallstricke
 
 - Oberfläche, Code-Kommentare, README und Testausgaben sind auf Deutsch. Commit-Nachrichten sind auf Englisch.
+- **Drei Systeme:** Kürzel nie mit `e.ctrlKey` prüfen, sondern mit `isMod(e)`, und Beschriftungen über `keys(…)` statt „Strg+…“. Pfade nicht mit `toLowerCase()` vergleichen, sondern über `pathKey`, und nicht an `\` trennen, sondern `SEP`, `dirName` und `joinPath` nehmen. Electron-Methoden, die es nur unter Windows und Linux gibt (`setMenu`, `setTitleBarOverlay`, `setAppUserModelId`), nur dort aufrufen.
 - TypeScript läuft streng (`noUnusedLocals`, `noUnusedParameters`, `noUncheckedIndexedAccess`). Ein unbenutzter Import bricht die Typprüfung.
 - **KI-Funktionen sind werkzeugneutral.** PRSM startet keine KI-Sitzungen. Es kopiert fertige Prompts mit `copyPrompt` (`src/renderer/src/store.ts`), und der Nutzer fügt sie in seine laufende Sitzung ein, egal ob Claude Code, Codex, OpenCode oder etwas anderes. Prompts enthalten vollständige Pfade, weil die Sitzung in einem anderen Ordner laufen kann.
 - **Electron 45:** Die Zwischenablage ist asynchron (`readText`, `has`, `read`, `write` mit `ClipboardItem`). `readImage` und `writeImage` gibt es nicht mehr.

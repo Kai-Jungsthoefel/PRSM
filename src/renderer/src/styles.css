@@ -15,7 +15,7 @@
   --blue: #6aa7ff;
   --purple: #c398f5;
   --claude: #e3875f;
-  --mono: 'Cascadia Mono', 'Cascadia Code', Consolas, 'Courier New', monospace;
+  --mono: 'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, Menlo, 'DejaVu Sans Mono', 'Ubuntu Mono', 'Liberation Mono', 'Courier New', monospace;
   --titlebar-h: 36px;
   color-scheme: dark;
 }
@@ -115,6 +115,10 @@ a {
   -webkit-app-region: drag;
   border-bottom: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
   transition: background 0.2s;
+}
+/* Mac: the three window buttons sit on the left, the right side is free */
+[data-platform='darwin'] .titlebar {
+  padding: 0 12px 0 82px;
 }
 
 .titlebar-logo {

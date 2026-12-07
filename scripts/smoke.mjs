@@ -83,6 +83,23 @@ git('checkout', '-q', 'main');
 write('neu.txt', 'hallo\n');
 rmSync(join(project, 'docs', 'alt.md'));
 
+// Turns on mouse tracking like Claude Code and shows every input it gets; q quits
+const mouseEcho = join(work, 'mouse-echo.mjs');
+writeFileSync(
+  mouseEcho,
+  String.raw`process.stdin.setRawMode(true);
+process.stdout.write('\x1b[?1000h\x1b[?1006h\x1b[?2004hmouse-ready\r\n');
+process.stdin.on('data', (d) => {
+  const s = d.toString();
+  process.stdout.write('got ' + JSON.stringify(s).replace(/\\u001b/g, 'ESC') + '\r\n');
+  if (s === 'q') {
+    process.stdout.write('\x1b[?1000l\x1b[?1006l\x1b[?2004l');
+    process.exit(0);
+  }
+});
+`,
+);
+
 // ---------------------------------------------------------------- App starten
 // So, als wäre PRSM mit `npm start` gestartet: Diese Spuren dürfen in den Terminals nicht ankommen
 const pathKey = Object.keys(process.env).find((k) => k.toLowerCase() === 'path') ?? 'PATH';
@@ -248,6 +265,29 @@ try {
   await page.keyboard.press('Enter');
   await waitVisibleText('split-5');
   check(true, 'Geteilt: zweites Terminal rechts daneben läuft');
+
+  // Right-click pastes once, also while a program tracks the mouse. The click itself must not reach
+  // the program: Claude Code pastes on right-click by itself, and the text would appear twice.
+  await page.keyboard.type(`node "${mouseEcho.replace(/\\/g, '/')}"`);
+  await page.keyboard.press('Enter');
+  await waitVisibleText('mouse-ready');
+  const clipboardBeforeRightClick = await saveClipboard();
+  try {
+    await app.evaluate(({ clipboard }) => clipboard.writeText('right-click-paste'));
+    const screen = await page.locator(`${visiblePage} .pane.focused .xterm-screen`).boundingBox();
+    await page.mouse.click(screen.x + screen.width / 2, screen.y + screen.height / 2, { button: 'right' });
+    await waitVisibleText('right-click-paste', 5000).catch(() => {});
+    await page.waitForTimeout(300);
+    const paneText = (await page.locator(`${visiblePage} .pane.focused .xterm-rows`).textContent()) ?? '';
+    check(
+      paneText.split('right-click-paste').length === 2 && !paneText.includes('ESC[<2;'),
+      'Right-click pastes once while a program tracks the mouse: ' + JSON.stringify(paneText.match(/got\s"[^"]*"/g)),
+    );
+  } finally {
+    await restoreClipboard(clipboardBeforeRightClick);
+  }
+  await page.keyboard.press('q');
+  await waitPrompt(page, `${visiblePage} .pane.focused`);
 
   // Kachel umbenennen
   await page.dblclick(`${visiblePage} .pane.focused .pane-title`);

@@ -145,6 +145,19 @@ export class TerminalSession {
       if (this.ptyStarted && !this.exited) api.ptyResize(this.id, cols, rows);
     });
     this.term.attachCustomKeyEventHandler((e) => this.handleKey(e));
+    // Right-click is PRSM's copy or paste, also when the program in the terminal has turned on mouse
+    // tracking. Otherwise xterm reports the click to the program as well, and programs that paste on
+    // right-click themselves (Claude Code on Windows and Linux) insert the text a second time.
+    this.el.addEventListener(
+      'mousedown',
+      (e) => {
+        if (e.button !== 2 || this.term.modes.mouseTrackingMode === 'none') return;
+        e.stopPropagation();
+        e.preventDefault();
+        this.term.focus();
+      },
+      true,
+    );
     this.el.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       if (this.term.hasSelection()) {

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron } from 'playwright-core';
-import { electronPath, envCommand, MOD, PASTED_IMAGE, sumCommand, waitPrompt } from './smoke-lib.mjs';
+import { electronPath, envCommand, failCommand, MOD, PASTED_IMAGE, serverCommand, sumCommand, waitPrompt } from './smoke-lib.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = resolve(process.argv[2] ?? join(root, 'out', 'smoke'));
@@ -288,6 +288,47 @@ try {
   }
   await page.keyboard.press('q');
   await waitPrompt(page, `${visiblePage} .pane.focused`);
+
+  // A command that keeps running (a server, say) is in the history right away. Stopping it with
+  // Ctrl+C is no failure, a command that really fails still is one.
+  const historyState = (command) =>
+    page.evaluate((c) => {
+      const row = [...document.querySelectorAll('.cmd.history')].find((r) => r.querySelector('.cmd-line')?.textContent === c);
+      return row ? (row.classList.contains('failed') ? 'failed' : 'ok') : 'missing';
+    }, command);
+  // 15 seconds: if Ctrl+C doesn't stop it, it ends by itself and the test doesn't hang
+  const server = serverCommand('server', 15);
+  await page.keyboard.type(server);
+  await page.keyboard.press('Enter');
+  await waitVisibleText('server-2');
+  const listedWhileRunning = await page
+    .waitForFunction((c) => [...document.querySelectorAll('.cmd.history .cmd-line')].some((e) => e.textContent === c), server, { timeout: 5000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  check(listedWhileRunning, 'Running command is in the history right away');
+  // the waiting part starts right after the output; Ctrl+C has to reach it (Git Bash is slow there)
+  await page.waitForTimeout(500);
+  const stopAt = Date.now();
+  await page.keyboard.press('Control+C');
+  await waitPrompt(page, `${visiblePage} .pane.focused`);
+  const stoppedAfter = Date.now() - stopAt;
+  await page.keyboard.type(failCommand);
+  await page.keyboard.press('Enter');
+  // its result arrives after the one of the stopped command
+  await page
+    .waitForFunction(
+      (c) => [...document.querySelectorAll('.cmd.history.failed .cmd-line')].some((e) => e.textContent === c),
+      failCommand,
+      { timeout: 8000 },
+    )
+    .catch(() => {});
+  const results = { stopped: await historyState(server), failing: await historyState(failCommand), stoppedAfter };
+  check(
+    stoppedAfter < 5000 && results.stopped === 'ok' && results.failing === 'failed',
+    'Ctrl+C is no failure, a failing command is one: ' + JSON.stringify(results),
+  );
 
   // Kachel umbenennen
   await page.dblclick(`${visiblePage} .pane.focused .pane-title`);

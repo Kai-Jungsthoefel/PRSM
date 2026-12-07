@@ -190,6 +190,18 @@ export class Store {
     this.scheduleSave();
   }
 
+  /** Result of a command that went into the history when it started; changes nothing else. */
+  setHistoryResult(projectId: string, entry: { command: string; cwd: string; ok: boolean }): void {
+    const p = this.find(projectId);
+    if (!p) return;
+    const command = entry.command.trim();
+    const cwd = entry.cwd ? normalizePath(entry.cwd) : p.path;
+    const existing = p.history.find((h) => h.command === command && samePath(h.cwd, cwd));
+    if (!existing || existing.ok === entry.ok) return;
+    existing.ok = entry.ok;
+    this.scheduleSave();
+  }
+
   forgetHistory(projectId: string, command: string): void {
     const p = this.find(projectId);
     if (!p) return;

@@ -140,6 +140,8 @@ export interface PrsmApi {
   saveCommand(projectId: string, cmd: SavedCommand): Promise<void>;
   deleteCommand(projectId: string, commandId: string): Promise<void>;
   recordHistory(projectId: string, entry: { command: string; cwd: string; ok: boolean }): Promise<void>;
+  /** Result of a command that recordHistory already entered when it started */
+  setHistoryResult(projectId: string, entry: { command: string; cwd: string; ok: boolean }): Promise<void>;
   forgetHistory(projectId: string, command: string): Promise<void>;
   /** Projekt, das beim Start per Kommandozeile/Explorer übergeben wurde */
   takeOpenRequest(): Promise<string | null>;

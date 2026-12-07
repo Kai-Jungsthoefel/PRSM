@@ -30,7 +30,7 @@ PRSM is an Electron app for Windows, macOS and Linux. On the Mac, all shortcuts 
   - Move panes by their header. Dropped on the tab bar, a pane becomes its own tab again.
   - Drag a divider to resize; Alt+arrow keys (Mac: ⌥⌘+arrow keys) move between panes.
 - **Rename**: Double-click a tab or press F2. Rename panes by double-clicking their header.
-- **Commands**: Everything you type in a terminal lands in the project's history automatically, with folder and success or failure. ☆ saves a command under a name. ▶ runs it in a new tab, ↵ in the active terminal. Scripts from `package.json` are offered automatically.
+- **Commands**: Everything you type in a terminal lands in the project's history automatically as soon as it starts, with folder and success or failure. A server that runs until you close PRSM is there too, and a command you stop with Ctrl+C doesn't count as failed. ☆ saves a command under a name. ▶ runs it in a new tab, ↵ in the active terminal. Scripts from `package.json` are offered automatically.
 - **Search** (Ctrl+Shift+P): projects and saved commands of all projects, e.g. type “myapp dev” and press Enter.
 - **Files**: A file tree with colored icons per file type (TS, JS, React, Markdown, JSON, CSS, HTML, images, PowerShell, Office, config …) and colored folders for common names like `src`, `docs` or `scripts`. ❯_ opens a terminal in that folder. Markdown is rendered nicely and updates when an agent changes the file.
   - Uncommitted changes are visible at a glance, like in VS Code: files get their Git letter (N new, M modified, A added, R renamed, ! conflict) and color, folders with changes inside get a colored dot. Deleted files stay in place struck through with a D; a click shows the change.

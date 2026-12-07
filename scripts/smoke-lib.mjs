@@ -30,7 +30,15 @@ export function sleepCommand(seconds) {
   return posix ? `sleep ${seconds}` : `Start-Sleep -Seconds ${seconds}`;
 }
 
+/** Like a server: prints `${label}-2` once it is up and keeps running for `seconds` */
+export function serverCommand(label, seconds) {
+  return posix ? `echo "${label}-$((1+1))"; sleep ${seconds}` : `Write-Output "${label}-$(1+1)"; Start-Sleep -Seconds ${seconds}`;
+}
+
 export const clearCommand = posix ? 'clear' : 'cls';
+
+/** Command that fails without printing anything */
+export const failCommand = posix ? 'false' : 'Get-Item ./does-not-exist -ErrorAction SilentlyContinue';
 
 /**
  * Prints “umgebung:NODE_ENV|npm_lifecycle_event|INIT_CWD|n:ende”; n = how often `dir` is in PATH.

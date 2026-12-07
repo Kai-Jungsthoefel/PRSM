@@ -18,6 +18,7 @@ const api: PrsmApi = {
   saveCommand: (projectId, cmd) => ipcRenderer.invoke('commands:save', projectId, cmd),
   deleteCommand: (projectId, commandId) => ipcRenderer.invoke('commands:delete', projectId, commandId),
   recordHistory: (projectId, entry) => ipcRenderer.invoke('history:record', projectId, entry),
+  setHistoryResult: (projectId, entry) => ipcRenderer.invoke('history:result', projectId, entry),
   forgetHistory: (projectId, command) => ipcRenderer.invoke('history:forget', projectId, command),
   takeOpenRequest: () => ipcRenderer.invoke('open:take'),
   onOpenProject: (cb) => listen('open-project', cb),

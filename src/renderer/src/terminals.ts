@@ -27,12 +27,15 @@ function restoredLabel(savedAt: number): string {
 
 interface SessionHooks {
   changed(): void;
-  commandFinished(session: TerminalSession, command: string, cwd: string, ok: boolean): void;
+  /** The shell reports the command line of a command that starts now. */
+  commandStarted(session: TerminalSession, command: string, cwd: string): void;
+  /** `started`: commandStarted already reported this command. */
+  commandFinished(session: TerminalSession, command: string, cwd: string, ok: boolean, started: boolean): void;
   closeRequested(session: TerminalSession): void;
 }
 
 const sessions = new Map<string, TerminalSession>();
-let hooks: SessionHooks = { changed() {}, commandFinished() {}, closeRequested() {} };
+let hooks: SessionHooks = { changed() {}, commandStarted() {}, commandFinished() {}, closeRequested() {} };
 
 export function setSessionHooks(h: SessionHooks): void {
   hooks = h;
@@ -111,6 +114,10 @@ export class TerminalSession {
   private resizeObserver: ResizeObserver | undefined;
   private killedByUser = false;
   private wantsFocus = false;
+  /** command line the shell reported when the running command started; already in the history */
+  private startedCommand: string | undefined;
+  /** Ctrl+C was pressed while the command ran */
+  private interrupted = false;
 
   constructor(init: SessionInit) {
     this.id = init.id;
@@ -311,16 +318,29 @@ export class TerminalSession {
     if (kind === 'cmd') {
       // "1" or "0" (successful?), line break, command line
       const nl = payload.indexOf('\n');
-      // this.cwd is still the folder in which the command was typed
-      if (nl > 0) hooks.commandFinished(this, payload.slice(nl + 1), this.cwd, payload.slice(0, nl) === '1');
+      if (nl > 0) {
+        // Stopped with Ctrl+C (a server, say): that was on purpose, not a failure, even if the shell reports one
+        const ok = payload.slice(0, nl) === '1' || this.interrupted;
+        const started = this.startedCommand;
+        // this.cwd is still the folder in which the command was typed
+        hooks.commandFinished(this, started ?? payload.slice(nl + 1), this.cwd, ok, started !== undefined);
+      }
+      this.startedCommand = undefined;
     } else if (kind === 'run') {
       // die Shell meldet die genaue Eingabezeile; ersetzt, was beim Enter vom Bildschirm gelesen wurde
-      if (payload.trim()) this.markRunning(payload);
+      if (payload.trim()) {
+        this.markRunning(payload);
+        // into the history right away: a server often runs until PRSM closes
+        this.startedCommand = payload;
+        hooks.commandStarted(this, payload, this.cwd);
+      }
     } else if (kind === 'prompt') {
       // Git Bash reports C:/…, PRSM works with C:\…
       this.cwd = payload ? normalize(payload) : this.cwd;
       this.running = false;
       this.runningCommand = '';
+      this.startedCommand = undefined;
+      this.interrupted = false;
       hooks.changed();
     } else if (kind === 'input') {
       this.inputMarker?.dispose();
@@ -348,6 +368,7 @@ export class TerminalSession {
       const text = this.readInputLine().trim();
       if (text) this.markRunning(text);
     }
+    if (this.running && data.includes('\x03')) this.interrupted = true;
     api.ptyWrite(this.id, data);
   }
 

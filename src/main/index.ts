@@ -195,6 +195,9 @@ function registerIpc(): void {
   ipcMain.handle('history:record', (_e, projectId: string, entry: { command: string; cwd: string; ok: boolean }) =>
     store.recordHistory(projectId, entry),
   );
+  ipcMain.handle('history:result', (_e, projectId: string, entry: { command: string; cwd: string; ok: boolean }) =>
+    store.setHistoryResult(projectId, entry),
+  );
   ipcMain.handle('history:forget', (_e, projectId: string, command: string) => store.forgetHistory(projectId, command));
   ipcMain.handle('open:take', () => {
     const id = pendingOpen;

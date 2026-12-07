@@ -154,8 +154,13 @@ export async function initStore(): Promise<void> {
 
   setSessionHooks({
     changed: notify,
-    commandFinished(session, command, cwd, ok) {
-      void api.recordHistory(session.projectId, { command, cwd, ok });
+    commandStarted(session, command, cwd) {
+      void api.recordHistory(session.projectId, { command, cwd, ok: true });
+    },
+    commandFinished(session, command, cwd, ok, started) {
+      // without a report at the start (bash 3.2 on the Mac) the command only goes in now
+      if (started) void api.setHistoryResult(session.projectId, { command, cwd, ok });
+      else void api.recordHistory(session.projectId, { command, cwd, ok });
       const ws = workspaceOf(session.projectId);
       if (ws) ws.gitTick++;
       notify();

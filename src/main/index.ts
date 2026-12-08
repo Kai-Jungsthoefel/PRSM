@@ -8,6 +8,7 @@ import {
   dialog,
   ipcMain,
   net,
+  Notification,
   protocol,
   screen,
   session,
@@ -15,16 +16,17 @@ import {
   type BrowserWindowConstructorOptions,
   type WebContents,
 } from 'electron';
-import type { ControlResponse, GitChangedFile, PtyCreateOptions, ProjectPatch, SavedCommand } from '../shared/types';
+import type { CaptureOptions, ControlResponse, GitChangedFile, PtyCreateOptions, ProjectPatch, SavedCommand, SkillAction } from '../shared/types';
 import { binDir, cliPath, ControlServer, skillDir } from './control';
 import { APP_ID, iconPath, setupExplorerMenu, setupMacMenu, setupShortcuts } from './desktop';
-import { FileWatcher, listDir, packageScripts, readTextFile, savePastedImage, writeTextFile } from './files';
+import { FileWatcher, listDir, packageScripts, readTextFile, saveImage, savePastedImage, writeTextFile } from './files';
 import { gitCommitDetails, gitCommitFileDiff, gitDiff, gitLog, gitShow, gitStatus } from './git';
 import { PtyManager } from './pty';
 import { answerClose, guardClose, loadSession, saveSession } from './session';
+import { SkillLibrary } from './skills';
 import { normalizePath, samePath, Store } from './store';
 import { SpeechToText } from './stt';
-import { VIEW_SCHEME, ViewServer } from './views';
+import { originOf, VIEW_SCHEME, ViewServer } from './views';
 
 const TITLEBAR_HEIGHT = 36;
 const IS_MAC = process.platform === 'darwin';
@@ -64,6 +66,13 @@ const ptys = new PtyManager(target, () => ({
 const watcher = new FileWatcher(target);
 const views = new ViewServer(target);
 const stt = new SpeechToText(target);
+const skills = new SkillLibrary(join(app.getPath('userData'), 'skills'), join(app.getPath('userData'), 'prsm-skills.json'));
+
+/** Notifications that are showing: without a reference Electron would forget their click handler */
+const notifications = new Set<Notification>();
+/** Tests (PRSM_USER_DATA) show no notifications on the user's desktop; the smoke test reads them here. */
+const testNotifications: { title: string; body: string }[] = [];
+(globalThis as { prsmTestNotifications?: typeof testNotifications }).prsmTestNotifications = testNotifications;
 
 /** Pages in a web view may load themselves, other pages of PRSM's views and local dev servers. */
 const LOCAL_URL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i;
@@ -144,6 +153,15 @@ function createWindow(): void {
     if (process.env.ELECTRON_RENDERER_URL && url.startsWith(process.env.ELECTRON_RENDERER_URL)) return;
     event.preventDefault();
     if (/^https?:/i.test(url)) void shell.openExternal(url);
+  });
+  // console errors of pages in web views, for agents (prsm view errors); a new page starts a new list
+  wc.on('console-message', (details) => {
+    const frame = details.frame;
+    if (!frame?.parent || !frameUrlAllowed(frame.url)) return;
+    views.frameConsole(frame.url, details.level, details.message, details.sourceId, details.lineNumber);
+  });
+  wc.on('did-frame-navigate', (_event, url, _code, _status, isMainFrame) => {
+    if (!isMainFrame && frameUrlAllowed(url)) views.frameLoaded(url);
   });
   // links in a web view to the outside open in the browser
   wc.on('will-frame-navigate', (details) => {
@@ -283,6 +301,53 @@ function registerIpc(): void {
   ipcMain.handle('view:download', (_e, origin: string, pathname: string, filename: string, bytes: Uint8Array) =>
     views.download(origin, pathname, filename, bytes),
   );
+  ipcMain.handle('view:problems', (_e, target: string) => views.problems(target));
+  ipcMain.handle('view:capture', async (_e, target: string, projectPath: string, accent: string, opts: CaptureOptions) => {
+    const clamp = (v: unknown, min: number, max: number, fallback: number): number =>
+      typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(max, Math.max(min, v))) : fallback;
+    const shot = await views.capture(target, projectPath, accent, {
+      width: clamp(opts.width, 200, 4000, 1280),
+      height: clamp(opts.height, 200, 4000, 800),
+      full: opts.full === true,
+      wait: clamp(opts.wait, 0, 10000, 500),
+      preload: join(__dirname, '../preload/view.js'),
+    });
+    return { path: await saveImage(shot.png, 'screenshot'), width: shot.width, height: shot.height, problems: shot.problems };
+  });
+  // window.prsm of pages in PRSM's own windows (screenshots): reads, but never writes
+  ipcMain.handle('view:bridge', (e, type: string, data: { path?: unknown; name?: unknown }) => {
+    const origin = originOf(e.senderFrame?.url ?? '');
+    if (type === 'load' && origin.startsWith(`${VIEW_SCHEME}:`)) return views.load(origin, String(data?.path ?? '/'), String(data?.name ?? ''));
+    return null;
+  });
+
+  ipcMain.on('app:notify', (_e, title: string, body: string, tag: string) => {
+    if (testUserData) {
+      testNotifications.push({ title: String(title), body: String(body) });
+      return;
+    }
+    if (!Notification.isSupported()) return;
+    const n = new Notification({ title: String(title), body: String(body), icon: iconPath() });
+    notifications.add(n);
+    n.on('click', () => {
+      if (mainWindow) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+      }
+      target()?.send('app:notification-click', tag);
+    });
+    n.on('close', () => notifications.delete(n));
+    n.show();
+  });
+
+  ipcMain.handle('skills:overview', (_e, projectPath: string) => skills.overview(projectPath));
+  ipcMain.handle('skills:action', (_e, action: SkillAction) => skills.action(action));
+  ipcMain.handle('skills:pick-folder', async () => {
+    const options = { title: 'Import skills: a skill folder or a folder of skills', properties: ['openDirectory' as const] };
+    const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+    return result.canceled ? null : (result.filePaths[0] ?? null);
+  });
 
   ipcMain.on('window:titlebar', (_e, color: string, symbolColor: string) => {
     // the Mac has no colored window buttons

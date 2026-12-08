@@ -27,6 +27,26 @@ interface Tool {
   format(result: any, args: Args): string;
   /** the answer counts as failed (exit code 1, isError) */
   failed?(result: any): boolean;
+  /** MCP: the answer also carries this PNG as an image, so the agent sees it right away */
+  image?(result: any): string | undefined;
+}
+
+interface Problem {
+  level: string;
+  message: string;
+  source?: string;
+}
+
+function problemLines(problems: Problem[]): string {
+  return problems.map((p) => `${p.level === 'error' ? 'ERROR' : 'warning'}: ${p.message}${p.source && !p.message.includes(p.source) ? `  (${p.source})` : ''}`).join('\n');
+}
+
+/** A web view ID stays as it is; a URL too; a file becomes an absolute path that must exist. */
+function pageTarget(target: string): string {
+  if (/^web-[\w-]+$/.test(target) || /^https?:\/\//i.test(target)) return target;
+  const path = resolve(process.cwd(), target);
+  if (!existsSync(path) || !statSync(path).isFile()) throw new Error(`No such file: ${path}`);
+  return path;
 }
 
 const PLACEMENT = {
@@ -154,6 +174,51 @@ const TOOLS: Tool[] = [
     format: (r: { id: string; reused: boolean }, a) => `${r.reused ? 'Already open' : 'Opened'}: ${String(a.target)} (view ${r.id}).`,
   },
   {
+    name: 'view_screenshot',
+    method: 'view.screenshot',
+    description:
+      'Take a screenshot of an HTML page or local dev server to check what you built, before or after showing it to the user. Renders it in a window of its own that is never shown, so the user’s tabs stay as they are. Returns the PNG (as an image and its path) and the console errors and missing files while loading.',
+    properties: {
+      target: { type: 'string', description: 'A view ID (view_open, view_list), an .html file or a URL on localhost' },
+      width: { type: 'number', description: 'Width in pixels (default 1280)' },
+      height: { type: 'number', description: 'Height in pixels (default 800)' },
+      full: { type: 'boolean', description: 'The whole page instead of the first screen' },
+      wait: { type: 'number', description: 'Milliseconds to wait after loading, e.g. for animations (default 500)' },
+    },
+    required: ['target'],
+    prepare: (args) => ({ ...args, target: pageTarget(String(args.target ?? '')) }),
+    format: (r: { path: string; width: number; height: number; problems: Problem[] }) =>
+      `Screenshot (${r.width}×${r.height}): ${r.path}` +
+      (r.problems.length ? `\n${r.problems.length} problem(s) while loading:\n${problemLines(r.problems)}` : '\nNo console errors or missing files while loading.'),
+    image: (r: { path: string }) => r.path,
+  },
+  {
+    name: 'view_errors',
+    method: 'view.errors',
+    description:
+      'Console errors, uncaught exceptions and missing files of a page open in a PRSM view, since it last loaded (it reloads whenever its files change). Use it after changing a page the user is looking at.',
+    properties: { target: { type: 'string', description: 'A view ID (view_open, view_list), or the file or URL of an open view' } },
+    required: ['target'],
+    prepare: (args) => ({ ...args, target: pageTarget(String(args.target ?? '')) }),
+    format: (r: { loadedAt: number | null; problems: Problem[]; open: boolean }) => {
+      if (!r.open) return 'This page is not open in a PRSM view. view_screenshot loads it and reports its errors.';
+      const since = r.loadedAt ? ` since it loaded at ${new Date(r.loadedAt).toLocaleTimeString()}` : '';
+      return r.problems.length ? `${r.problems.length} problem(s)${since}:\n${problemLines(r.problems)}` : `No console errors or missing files${since}.`;
+    },
+    failed: (r: { problems: Problem[] }) => r.problems.some((p) => p.level === 'error'),
+  },
+  {
+    name: 'notify',
+    method: 'notify',
+    description:
+      'Tell the user that you need them or that something is ready for them, e.g. after a long task or when a page is waiting for their review. Puts a dot on your tab and a badge on the project, and shows a desktop notification while PRSM is in the background. Don’t wait for an answer.',
+    properties: {
+      message: { type: 'string', description: 'Short message, e.g. "Rating page ready: 6 icon variants"' },
+    },
+    required: ['message'],
+    format: () => 'The user has been notified.',
+  },
+  {
     name: 'view_list',
     method: 'view.list',
     description: 'List the HTML views open in this project.',
@@ -264,8 +329,17 @@ function serveMcp(): void {
         const tool = TOOLS.find((t) => t.name === params?.name);
         if (!tool) return fail(id, -32602, `Unknown tool: ${String(params?.name)}`);
         try {
-          const { text, failed } = await run(tool, (params?.arguments as Args) ?? {});
-          return reply(id, { content: [{ type: 'text', text }], ...(failed ? { isError: true } : {}) });
+          const { text, failed, result } = await run(tool, (params?.arguments as Args) ?? {});
+          const content: object[] = [{ type: 'text', text }];
+          const image = tool.image?.(result);
+          if (image) {
+            try {
+              content.unshift({ type: 'image', data: readFileSync(image).toString('base64'), mimeType: 'image/png' });
+            } catch {
+              // then only the path
+            }
+          }
+          return reply(id, { content, ...(failed ? { isError: true } : {}) });
         } catch (e) {
           return reply(id, { content: [{ type: 'text', text: (e as Error).message }], isError: true });
         }
@@ -319,6 +393,11 @@ const HELP = `prsm – control PRSM from its terminals (for agents and people)
         --title NAME  --right | --below  --focus
                                               files reload by themselves when they change
   prsm view list | prsm view close ID
+  prsm screenshot ID|FILE|URL [--width N] [--height N] [--full] [--wait MS]
+                                              PNG of a page, rendered where the user doesn't see it
+  prsm view errors ID|FILE|URL                console errors and missing files of an open view
+
+  prsm notify MESSAGE                         dot on your tab, desktop notification if PRSM is in the background
 
   prsm mcp                                    the same as an MCP server (stdio)
   Add --json for the raw answer.
@@ -330,8 +409,8 @@ In a page shown by PRSM:
   --prsm-border, --prsm-text, --prsm-muted, --prsm-accent (the project color) …
 `;
 
-const VALUE_OPTIONS = new Set(['title', 'cwd', 'lines', 'for', 'timeout']);
-const FLAG_OPTIONS = new Set(['right', 'below', 'focus', 'no-enter', 'json']);
+const VALUE_OPTIONS = new Set(['title', 'cwd', 'lines', 'for', 'timeout', 'width', 'height', 'wait']);
+const FLAG_OPTIONS = new Set(['right', 'below', 'focus', 'no-enter', 'json', 'full']);
 
 class UsageError extends Error {}
 
@@ -383,12 +462,13 @@ function need(rest: string[], what: string): string {
 /** Command line → tool and arguments */
 function toolFor(argv: string[]): { tool: Tool; args: Args; json: boolean } {
   let [group, action, ...more] = argv;
-  if (group === 'open') {
+  // short forms: prsm open …, prsm screenshot …, prsm notify …
+  if (group === 'open' || group === 'screenshot' || group === 'notify') {
     more = action === undefined ? [] : [action, ...more];
-    group = 'view';
-    action = 'open';
+    action = group === 'notify' ? undefined : group;
+    group = group === 'notify' ? 'notify' : 'view';
   }
-  const name = `${group}_${action}`;
+  const name = action === undefined ? group! : `${group}_${action}`;
   const tool = TOOLS.find((t) => t.name === name);
   if (!tool) throw new UsageError(`Unknown command: ${argv.slice(0, 2).join(' ')}`);
   const { opts, rest } = parse(more, name === 'terminal_open');
@@ -413,6 +493,15 @@ function toolFor(argv: string[]): { tool: Tool; args: Args; json: boolean } {
       break;
     case 'view_open':
       args = { target: need(rest, 'file or URL'), title: str(opts.title), placement: placementOf(opts), focus: !!opts.focus };
+      break;
+    case 'view_screenshot':
+      args = { target: need(rest, 'view ID, file or URL'), width: num(opts.width), height: num(opts.height), full: !!opts.full, wait: num(opts.wait) };
+      break;
+    case 'view_errors':
+      args = { target: need(rest, 'view ID, file or URL') };
+      break;
+    case 'notify':
+      args = { message: need(rest, 'message') && rest.join(' ') };
       break;
   }
   return { tool, args, json: !!opts.json };

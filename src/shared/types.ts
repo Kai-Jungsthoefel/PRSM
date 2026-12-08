@@ -116,6 +116,66 @@ export type ProjectPatch = Partial<Pick<Project, 'name' | 'color' | 'pinned'>>;
 /** Answer of the window to a request of the control server (src/main/control.ts) */
 export type ControlResponse = { ok: true; result: unknown } | { ok: false; error: string };
 
+/** A console error or missing file of a page in a web view */
+export interface ViewProblem {
+  level: 'error' | 'warning';
+  message: string;
+  /** file and line, or the missing file */
+  source?: string;
+  time: number;
+}
+
+/** Screenshot of a page for an agent */
+export interface ViewCapture {
+  /** PNG in PRSM's image folder */
+  path: string;
+  width: number;
+  height: number;
+  /** console errors and missing files while loading */
+  problems: ViewProblem[];
+}
+
+export interface CaptureOptions {
+  width: number;
+  height: number;
+  /** the whole page instead of the visible part */
+  full: boolean;
+  /** milliseconds to wait after loading */
+  wait: number;
+}
+
+/** A skill: a folder with SKILL.md (Agent Skills format) */
+export interface SkillInfo {
+  /** folder name */
+  name: string;
+  /** from the frontmatter of SKILL.md */
+  description: string;
+  /** the folder */
+  path: string;
+}
+
+export interface LibrarySkill extends SkillInfo {
+  /** in the project: missing, the same as in the library, or different */
+  project: 'missing' | 'same' | 'differs';
+}
+
+export interface SkillsOverview {
+  /** the library folder */
+  libraryDir: string;
+  /** folders in a project the skills are copied to, e.g. ".claude/skills" */
+  targets: string[];
+  library: LibrarySkill[];
+  /** skills in the project that are not in the library */
+  projectOnly: (SkillInfo & { target: string })[];
+}
+
+export type SkillAction =
+  | { kind: 'add' | 'remove' | 'update' | 'save'; name: string; projectPath: string }
+  | { kind: 'import'; path: string }
+  | { kind: 'create'; name: string; description: string }
+  | { kind: 'delete'; name: string }
+  | { kind: 'targets'; targets: string[] };
+
 /** Where PRSM's command line and skill are, for the setup prompt */
 export interface AgentSetup {
   /** src/main/cli.ts, built */
@@ -232,6 +292,21 @@ export interface PrsmApi {
   webViewLoad(origin: string, pathname: string, name: string): Promise<string | null>;
   /** A download of a page; lands next to it. Returns the path. */
   webViewDownload(origin: string, pathname: string, filename: string, bytes: Uint8Array): Promise<string>;
+  /** Console errors and missing files of a page (file path) or dev server (URL) since it last loaded */
+  webViewProblems(target: string): Promise<{ loadedAt: number | null; problems: ViewProblem[] }>;
+  /** Screenshot of a page or dev server in a window that is never shown */
+  webViewCapture(target: string, projectPath: string, accent: string, opts: CaptureOptions): Promise<ViewCapture>;
+
+  /** Desktop notification; a click on it brings the window to the front and calls onNotificationClick with `tag`. */
+  notify(title: string, body: string, tag: string): void;
+  onNotificationClick(cb: (tag: string) => void): () => void;
+
+  /** The skill library and the skills of a project */
+  skillsOverview(projectPath: string): Promise<SkillsOverview>;
+  /** Returns the SKILL.md of a new skill (create), otherwise null */
+  skillsAction(action: SkillAction): Promise<string | null>;
+  /** Folder dialog for importing a skill; null if cancelled */
+  skillsPickFolder(): Promise<string | null>;
 }
 
 export const PROJECT_COLORS: { name: string; value: string }[] = [

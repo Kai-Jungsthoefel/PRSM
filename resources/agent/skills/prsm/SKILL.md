@@ -1,6 +1,6 @@
 ---
 name: prsm
-description: Use when running inside PRSM (environment variable PRSM=1), the desktop app with terminal tabs per project. Covers starting dev servers and other long-running commands in their own PRSM terminal tab, reading and waiting for their output, and showing the user HTML pages in a PRSM tab that reload live – previews, mockups, and pages where the user reviews, rates or picks options at their own pace and the page saves the choices as JSON.
+description: Use when running inside PRSM (environment variable PRSM=1), the desktop app with terminal tabs per project. Covers starting dev servers and other long-running commands in their own PRSM terminal tab, reading and waiting for their output, showing the user HTML pages in a PRSM tab that reload live – previews, mockups, and pages where the user reviews, rates or picks options at their own pace and the page saves the choices as JSON – taking screenshots and reading console errors of such pages to check your work, and notifying the user.
 ---
 
 # PRSM
@@ -9,7 +9,7 @@ PRSM is the terminal app you are running in. It can open terminals and show HTML
 
 Two ways to reach it, with the same functions:
 
-- **MCP tools** of the server `prsm`: `terminal_open`, `terminal_list`, `terminal_read`, `terminal_wait`, `terminal_send`, `terminal_stop`, `terminal_close`, `view_open`, `view_list`, `view_close`.
+- **MCP tools** of the server `prsm`: `terminal_open`, `terminal_list`, `terminal_read`, `terminal_wait`, `terminal_send`, `terminal_stop`, `terminal_close`, `view_open`, `view_list`, `view_close`, `view_screenshot`, `view_errors`, `notify`.
 - **The command `prsm`** in your shell (`prsm help`). Use it if the MCP tools are not available.
 
 New tabs open in the background with a dot on the tab, so the user keeps typing where they are. Pass `focus` (`--focus`) only when the user asked to see something right now. `placement: "right"` (`--right`) shows it beside your own terminal instead.
@@ -38,6 +38,29 @@ prsm open path/to/page.html --right     # or: prsm open http://localhost:5173
 - Paths relative to the page work. `/…` and `../…` reach up to the project folder, not further.
 - Only files and local dev servers (`http://localhost:…`, `http://127.0.0.1:…`) can be shown.
 - Keep throwaway pages out of git: e.g. put them in `.prsm/<name>/` in the project and add `.prsm/` to `.git/info/exclude`, unless the user wants to keep them.
+
+## Check what you built
+
+Look at a page yourself before you show it to the user, and after you change it:
+
+```sh
+prsm screenshot path/to/page.html            # or a view ID, or http://localhost:5173
+prsm screenshot page.html --full --width 390 # the whole page, at phone width
+prsm view errors <view ID>                   # console errors and missing files of an open view
+```
+
+- The screenshot renders the page in a window of its own that the user never sees; their tabs stay as they are. It prints the PNG's path (the MCP tool `view_screenshot` returns the image itself) and the console errors and missing files while loading.
+- `view errors` lists what happened since the page last loaded. It reloads whenever you change its files, so check it after each change.
+
+## Telling the user
+
+PRSM notices by itself when you fall quiet after working and marks your tab for the user. For a message of your own, e.g. after a long task or when a page waits for their review:
+
+```sh
+prsm notify "Rating page ready: 6 icon variants"
+```
+
+It puts a dot on your tab and a badge on the project, and shows a desktop notification while PRSM is in the background. Don't wait for an answer; carry on or end your turn.
 
 ## Pages where the user chooses or rates
 

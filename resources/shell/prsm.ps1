@@ -45,11 +45,16 @@ function global:prompt {
 }
 # `prsm` for agents and people (src/main/cli.ts). A function, not prsm.cmd: passing quoted arguments
 # through a batch file mangles them, so the arguments go over as JSON in PRSM_ARGS.
+# Electron is a GUI program: without the pipe PowerShell would not wait for it to finish. Through the
+# pipe its output is read as UTF-8, and error lines come as plain text.
 if ($env:PRSM_NODE -and $env:PRSM_CLI) {
   function global:prsm {
     $env:PRSM_ARGS = ConvertTo-Json -Compress -InputObject @($args | ForEach-Object { [string]$_ })
     $env:ELECTRON_RUN_AS_NODE = '1'
-    try { & $env:PRSM_NODE $env:PRSM_CLI } finally {
+    $encoding = [Console]::OutputEncoding
+    [Console]::OutputEncoding = [Text.Encoding]::UTF8
+    try { & $env:PRSM_NODE $env:PRSM_CLI 2>&1 | ForEach-Object { "$_" } } finally {
+      [Console]::OutputEncoding = $encoding
       Remove-Item Env:\PRSM_ARGS, Env:\ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
     }
   }

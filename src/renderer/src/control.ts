@@ -7,7 +7,8 @@
  * that an agent opened: never the user's own, never another agent's session.
  */
 import { api } from './api';
-import { closeView, openAgentTerminal, openWebView, projectViews, viewTitle, type Placement } from './store';
+import { pathKey } from './paths';
+import { closeView, openAgentTerminal, openWebView, projectById, projectViews, viewTitle, type Placement } from './store';
 import { getSession, type TerminalSession } from './terminals';
 
 type Params = Record<string, unknown>;
@@ -38,6 +39,22 @@ function controllable(caller: TerminalSession, p: Params): TerminalSession {
   if (session === caller) throw new RequestError('That is your own terminal.');
   if (!session.openedBy) throw new RequestError(`Terminal ${session.id} belongs to the user: agents may only control terminals an agent opened. Ask the user instead.`);
   return session;
+}
+
+/**
+ * A page for view.screenshot / view.errors: a web view of the project by ID, or a file (absolute,
+ * the command line resolved it) or a local URL. `open`: shown in a view of this project.
+ */
+function pageOf(caller: TerminalSession, p: Params): { target: string; open: boolean } {
+  const given = str(p.target);
+  if (!given) throw new RequestError('target is missing.');
+  const views = projectViews(caller.projectId).flatMap((v) => (v.kind === 'web' ? [v] : []));
+  const byId = views.find((v) => v.id === given);
+  if (byId) return { target: byId.target, open: true };
+  if (/^web-[\w-]+$/.test(given)) throw new RequestError(`No view ${given} in this project. See view_list / prsm view list.`);
+  if (/^[a-z][\w+.-]*:\/\//i.test(given) && !LOCAL_URL.test(given)) throw new RequestError('Only files and local dev servers (http://localhost:…) can be shown.');
+  const open = views.some((v) => (/^https?:/i.test(given) ? v.target === given : pathKey(v.target) === pathKey(given)));
+  return { target: given, open };
 }
 
 function status(s: TerminalSession): { running: boolean; exited: boolean; command: string } {
@@ -125,6 +142,32 @@ const handlers: Record<string, (p: Params) => unknown> = {
     });
     if (!opened) throw new RequestError('The project of this terminal is not open.');
     return opened;
+  },
+
+  async 'view.screenshot'(p) {
+    const caller = callerOf(p);
+    const project = projectById(caller.projectId);
+    const { target } = pageOf(caller, p);
+    const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+    return api.webViewCapture(target, project?.path ?? '', project?.color ?? '', {
+      width: num(p.width) ?? 1280,
+      height: num(p.height) ?? 800,
+      full: p.full === true,
+      wait: num(p.wait) ?? 500,
+    });
+  },
+
+  async 'view.errors'(p) {
+    const { target, open } = pageOf(callerOf(p), p);
+    return { ...(await api.webViewProblems(target)), open };
+  },
+
+  notify(p) {
+    const caller = callerOf(p);
+    const message = str(p.message);
+    if (!message) throw new RequestError('message is missing.');
+    caller.signal(message.slice(0, 300));
+    return {};
   },
 
   'view.list'(p) {

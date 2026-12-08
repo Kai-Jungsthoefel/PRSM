@@ -39,11 +39,23 @@ function render(tokens: Token[], links: TokensList['links'], baseDir: string): s
   return DOMPurify.sanitize(marked.parser(list, { gfm: true }));
 }
 
+/** YAML frontmatter at the very start (e.g. name and description of a SKILL.md) */
+const FRONTMATTER_RE = /^﻿?---[ \t]*\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
+
+const escapeHtml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 /** Zerlegt Markdown in Blöcke mit Position im Quelltext, damit Kommentare an der richtigen Stelle landen. */
 export function parseBlocks(src: string, baseDir: string): MdBlock[] {
-  const tokens = marked.lexer(src, { gfm: true });
   const blocks: MdBlock[] = [];
   let pos = 0;
+  // frontmatter as what it is, not as a heading (marked would read the closing --- as an underline)
+  const front = FRONTMATTER_RE.exec(src);
+  if (front) {
+    const yaml = front[0].replace(/^﻿?---[ \t]*\r?\n/, '').replace(/\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n)?$/, '');
+    blocks.push({ kind: 'html', html: `<pre class="md-frontmatter"><code>${escapeHtml(yaml)}</code></pre>`, start: 0, end: front[0].length });
+    pos = front[0].length;
+  }
+  const tokens = marked.lexer(src.slice(pos), { gfm: true });
   for (const token of tokens) {
     let start = src.indexOf(token.raw, pos);
     if (start < 0) start = pos;

@@ -13,6 +13,7 @@ import {
   type MenuItem,
   showToast,
   useStore,
+  waitingCount,
   workspaceOf,
 } from '../store';
 import { HOLD_KEY, isSttInstalled, offerSetup, sttBackend } from '../dictation';
@@ -140,6 +141,7 @@ function settingsMenu(x: number, y: number): void {
 
 function ProjectItem({ project, active, index }: { project: Project; active: boolean; index?: number }) {
   const running = runningCount(project.id);
+  const waiting = waitingCount(project.id);
   return (
     <div
       class={'proj' + (active ? ' active' : '')}
@@ -159,6 +161,11 @@ function ProjectItem({ project, active, index }: { project: Project; active: boo
         </span>
         <span class="proj-path">{shortPath(project.path)}</span>
       </span>
+      {waiting > 0 && (
+        <span class="proj-wait" title={waiting === 1 ? 'An agent is waiting for you' : `${waiting} terminals are waiting for you`}>
+          ✳{waiting > 1 ? waiting : ''}
+        </span>
+      )}
       {running > 0 && (
         <span class="proj-badge" title={`${running} running ${running === 1 ? 'command' : 'commands'}`}>
           {running}

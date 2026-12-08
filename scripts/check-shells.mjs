@@ -188,7 +188,9 @@ async function runShell(label, { env: extraEnv = {}, login, kind }) {
       check(restoreVar === 'unset' && loginVar === 'unset', `${label}: PRSM's helper variables removed`);
     } else {
       r = await type('Write-Output "env:$($env:PRSM_RESTORE_FILE):end"');
-      check(/env::end/.test(data), `${label}: PRSM_RESTORE_FILE removed`);
+      // ConPTY paints the text a frame after the prompt's message (see "command runs")
+      const removed = await wait(() => /env::end/.test(data), 3000);
+      check(removed, `${label}: PRSM_RESTORE_FILE removed` + (removed ? '' : ': ' + JSON.stringify(/env:[^\r\n]*?:end/.exec(data.slice(data.lastIndexOf('env:') - 4))?.[0])));
     }
 
     term.write('exit\r');

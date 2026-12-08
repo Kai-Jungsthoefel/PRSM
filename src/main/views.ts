@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, watch, type FSWatcher } from 'node:fs';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
-import type { WebContents } from 'electron';
+import { BrowserWindow, type WebContents } from 'electron';
+import type { ViewProblem } from '../shared/types';
 
 /**
  * HTML pages in a PRSM tab (view kind "web"): served through the protocol prsm-view://.
@@ -18,6 +19,8 @@ import type { WebContents } from 'electron';
  *   folder, such as the JSON a page saves, don't reload it.
  * - Every HTML page gets /__prsm__/bridge.js first: window.prsm.save/load, downloads land next to the
  *   page, the scroll position survives a reload, PRSM's colors as CSS variables (see BRIDGE).
+ * - For agents: console errors and missing files of every page since its last load (problems()), and
+ *   screenshots (capture()) in a window of their own that is never shown.
  */
 
 const SCHEME = 'prsm-view';
@@ -60,6 +63,24 @@ const MIME: Record<string, string> = {
   '.pdf': 'application/pdf',
 };
 
+/** Problems kept per page, the newest ones */
+const MAX_PROBLEMS = 200;
+
+/** Origin as the browser sees it: Node's URL gives "null" for schemes it doesn't know */
+export function originOf(url: string): string {
+  try {
+    const u = new URL(url);
+    return `${u.protocol}//${u.host}`.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+const delay = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/** Electron's own warnings about a page (e.g. no CSP, only outside a packaged app): not the page's problem */
+const isElectronNoise = (message: string): boolean => message.includes('Electron Security Warning');
+
 /** A download never overwrites these: the page itself and its code */
 const CODE_FILES = /\.(html?|m?js|cjs|ts|tsx|jsx|css)$/i;
 
@@ -95,6 +116,8 @@ export class ViewServer {
   private readonly ownWrites = new Map<string, number>();
   private readonly changed = new Set<string>();
   private changeTimer: NodeJS.Timeout | null = null;
+  /** origin → console errors and missing files since the page last loaded */
+  private readonly logs = new Map<string, { loadedAt: number; problems: ViewProblem[] }>();
 
   constructor(private readonly getTarget: () => WebContents | null) {}
 
@@ -168,7 +191,9 @@ export class ViewServer {
     try {
       body = await readFile(path);
     } catch {
-      return text(404, `Not found: ${relative(host.root, path)}`);
+      const rel = relative(host.root, path).split(sep).join('/');
+      this.addProblem(`${SCHEME}://${host.key}`, { level: 'error', message: `Not found: ${rel}`, source: rel });
+      return text(404, `Not found: ${rel}`);
     }
     const ext = extname(path).toLowerCase();
     if (ext === '.html' || ext === '.htm') return new Response(injectBridge(body.toString('utf8')), { headers: headers(ext) });
@@ -207,6 +232,98 @@ export class ViewServer {
     this.ownWrites.set(fileKey(file), Date.now());
     await writeFile(file, bytes);
     return file;
+  }
+
+  /** Origin of a page (file path) or a dev server (URL), as used by problems() */
+  originFor(target: string): string {
+    return /^https?:/i.test(target) ? originOf(target) : `${SCHEME}://${hostKey(target)}`;
+  }
+
+  /** A frame of the window loaded a page: its old problems are gone. */
+  frameLoaded(url: string): void {
+    const origin = originOf(url);
+    if (origin) this.logs.set(origin, { loadedAt: Date.now(), problems: [] });
+  }
+
+  /** A console message of a page shown in a web view */
+  frameConsole(url: string, level: string, message: string, sourceId: string, line: number): void {
+    if ((level !== 'error' && level !== 'warning') || isElectronNoise(message)) return;
+    // a missing file of a page is already in the list, with its name ("Not found: …")
+    if (url.startsWith(`${SCHEME}:`) && message.startsWith('Failed to load resource')) return;
+    const source = sourceId ? `${sourceId.replace(/^[a-z-]+:\/\/[^/]+\//i, '')}${line ? ':' + line : ''}` : undefined;
+    this.addProblem(originOf(url), { level, message, source });
+  }
+
+  private addProblem(origin: string, p: Omit<ViewProblem, 'time'>): void {
+    if (!origin) return;
+    let log = this.logs.get(origin);
+    if (!log) this.logs.set(origin, (log = { loadedAt: Date.now(), problems: [] }));
+    log.problems.push({ ...p, time: Date.now() });
+    if (log.problems.length > MAX_PROBLEMS) log.problems.splice(0, log.problems.length - MAX_PROBLEMS);
+  }
+
+  /** Console errors and missing files of a page since it last loaded */
+  problems(target: string): { loadedAt: number | null; problems: ViewProblem[] } {
+    const log = this.logs.get(this.originFor(target));
+    return { loadedAt: log?.loadedAt ?? null, problems: log?.problems ?? [] };
+  }
+
+  /**
+   * Screenshot of a page or dev server for an agent, in a window of its own that is never shown:
+   * the user's view stays as it is, also when it is hidden. With `full`, the window grows to the
+   * height of the page. Also returns the problems while loading.
+   */
+  async capture(
+    target: string,
+    projectPath: string,
+    accent: string,
+    opts: { width: number; height: number; full: boolean; wait: number; preload: string },
+  ): Promise<{ png: Buffer; width: number; height: number; problems: ViewProblem[] }> {
+    const isFile = !/^https?:/i.test(target);
+    const url = isFile ? this.open(target, projectPath, accent) : target;
+    const origin = isFile ? originOf(url) : originOf(target);
+    const started = Date.now();
+    const problems: ViewProblem[] = [];
+    const win = new BrowserWindow({
+      show: false,
+      width: opts.width,
+      height: opts.height,
+      useContentSize: true,
+      webPreferences: { offscreen: true, sandbox: true, contextIsolation: true, nodeIntegration: false, preload: opts.preload },
+    });
+    try {
+      const wc = win.webContents;
+      wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+      wc.on('will-navigate', (e) => e.preventDefault());
+      wc.on('console-message', (e) => {
+        if ((e.level === 'error' || e.level === 'warning') && !isElectronNoise(e.message)) problems.push({ level: e.level, message: e.message, time: Date.now() });
+      });
+      const loaded = wc.loadURL(url);
+      const timeout = delay(15000).then(() => {
+        throw new Error('The page did not finish loading within 15 seconds.');
+      });
+      try {
+        await Promise.race([loaded, timeout]);
+      } catch (e) {
+        throw new Error(`Could not load ${target}: ${(e as Error).message}`);
+      }
+      await delay(opts.wait);
+      if (opts.full) {
+        const height = Number(await wc.executeJavaScript('Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)'));
+        if (height > opts.height) {
+          win.setContentSize(opts.width, Math.min(height, 12000));
+          await delay(300);
+        }
+      }
+      const image = await wc.capturePage();
+      const size = image.getSize();
+      // missing files: the server noticed them, not the console
+      const missing = (this.logs.get(origin)?.problems ?? []).filter((p) => p.time >= started && p.message.startsWith('Not found: '));
+      return { png: image.toPNG(), width: size.width, height: size.height, problems: [...problems, ...missing] };
+    } finally {
+      win.destroy();
+      if (isFile) this.release(target);
+    }
   }
 
   /** Folder of the page that sends a message (origin from the browser, path from the page) */
@@ -326,9 +443,11 @@ if (window.prsm) return;
 const style = document.documentElement.style;
 for (const [k, v] of Object.entries(${JSON.stringify(theme)})) style.setProperty(k, v);
 const post = (msg) => parent.postMessage(msg, '*');
+// in a window of PRSM's own (screenshots for agents) a preload answers instead of the PRSM window
+const host = window.prsmHost;
 let seq = 0;
 const waiting = new Map();
-const request = (type, data) => new Promise((resolve, reject) => {
+const request = (type, data) => host ? host.request(type, { path: location.pathname, ...data }) : new Promise((resolve, reject) => {
   const id = ++seq;
   waiting.set(id, { resolve, reject });
   post({ prsm: type, id, path: location.pathname, ...data });
@@ -360,6 +479,7 @@ const download = (a) => {
   const name = a.getAttribute('download');
   const href = a.href;
   if (name === null || !/^(blob|data):/i.test(href)) return false;
+  if (host) return true;
   const known = blobs.get(href);
   const blob = known ? Promise.resolve(known) : fetch(href).then((r) => r.blob());
   blob.then((b) => request('download', { name: name || href.split('/').pop() || 'download', blob: b })).catch((e) => console.error('PRSM: download failed', e));

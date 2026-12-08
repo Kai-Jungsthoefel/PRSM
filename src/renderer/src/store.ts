@@ -19,7 +19,7 @@ export interface Tab {
   attention?: boolean;
 }
 
-export type PanelKind = 'commands' | 'files' | 'git';
+export type PanelKind = 'commands' | 'files' | 'git' | 'skills';
 
 export interface Workspace {
   projectId: string;
@@ -170,6 +170,22 @@ export async function initStore(): Promise<void> {
     closeRequested(session) {
       closeView(session.projectId, session.id);
     },
+    attention: needsUser,
+  });
+  // a click on a desktop notification: to the terminal that wants the user
+  api.onNotificationClick((tag) => {
+    const [projectId, viewId] = tag.split('\n');
+    const ws = projectId ? workspaceOf(projectId) : undefined;
+    const found = ws && viewId ? findView(ws, (v) => v.id === viewId) : undefined;
+    if (!ws || !found) return;
+    activateProject(ws.projectId);
+    focusView(ws.projectId, found.tab.id, found.view.id);
+  });
+  // back in the window: if the terminal that waited is right in front of the user, that's it
+  window.addEventListener('focus', () => {
+    const ws = activeWorkspace();
+    const tab = ws && activeTab(ws);
+    if (tab) seen(tab);
   });
 
   // Falls ein Ziehvorgang abbricht, ohne dass ein Ziel ihn beendet
@@ -292,7 +308,7 @@ export function activateProject(id: string): void {
     openTerminal(id);
   }
   const tab = activeTab(ws);
-  if (tab) tab.attention = false;
+  if (tab) seen(tab);
   void api.touchProject(id);
   document.title = `${project.name} – PRSM`;
   notify();
@@ -470,6 +486,38 @@ function tabVisible(ws: Workspace, tab: Tab): boolean {
   return state.activeProjectId === ws.projectId && ws.activeTabId === tab.id;
 }
 
+/** The user looks at this tab: no more dot, and the terminal in front no longer waits. */
+function seen(tab: Tab): void {
+  tab.attention = false;
+  getSession(tab.focusedViewId)?.clearWaiting();
+}
+
+/**
+ * A terminal wants the user (an agent waits, a bell, `prsm notify`). Unless the user is looking right
+ * at it: a dot on its tab, a badge on the project, and a desktop notification while PRSM is in the
+ * background, otherwise a toast. Only once per wait: repeated bells don't add up.
+ */
+function needsUser(session: TerminalSession, message: string): void {
+  const ws = workspaceOf(session.projectId);
+  const found = ws && findView(ws, (v) => v.id === session.id);
+  if (!ws || !found) return;
+  const windowFocused = document.hasFocus();
+  if (windowFocused && tabVisible(ws, found.tab) && found.tab.focusedViewId === session.id) return;
+  const first = session.waiting === undefined;
+  session.waiting = message;
+  if (!tabVisible(ws, found.tab)) found.tab.attention = true;
+  notify();
+  if (!first) return;
+  const where = `${projectById(session.projectId)?.name ?? 'PRSM'} · ${session.title}`;
+  if (windowFocused) showToast(`${where}: ${message}`);
+  else api.notify(where, message, `${session.projectId}\n${session.id}`);
+}
+
+/** Terminals of a project whose program waits for the user (badge in the sidebar) */
+export function waitingCount(projectId: string): number {
+  return projectViews(projectId).filter((v) => v.kind === 'terminal' && getSession(v.id)?.waiting !== undefined).length;
+}
+
 /** Puts a new view beside `besideId` or into a new tab next to it; without focus the tab gets a dot. */
 function placeView(ws: Workspace, view: View, opts: PlaceOptions): Placement {
   const found = opts.besideId ? findView(ws, (v) => v.id === opts.besideId) : undefined;
@@ -560,7 +608,7 @@ export function activateTab(projectId: string, tabId: string): void {
   const ws = workspaceOf(projectId);
   const tab = ws?.tabs.find((t) => t.id === tabId);
   if (!ws || !tab) return;
-  tab.attention = false;
+  seen(tab);
   if (ws.activeTabId === tabId) return focusActive();
   ws.activeTabId = tabId;
   notify();
@@ -573,8 +621,8 @@ export function focusView(projectId: string, tabId: string, viewId: string, move
   const tab = ws?.tabs.find((t) => t.id === tabId);
   if (!ws || !tab || !findLeaf(tab.root, viewId)) return;
   const changed = tab.focusedViewId !== viewId || ws.activeTabId !== tabId || !!tab.attention;
-  tab.attention = false;
   tab.focusedViewId = viewId;
+  seen(tab);
   ws.activeTabId = tabId;
   if (changed) notify();
   if (moveKeyboardFocus) focusActive();

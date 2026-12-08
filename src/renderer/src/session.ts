@@ -10,7 +10,7 @@ import { getSession, TerminalSession } from './terminals';
 
 /** so viele Zeilen Terminal-Inhalt kommen mit in den nächsten Tag */
 const RESTORE_LINES = 2000;
-const PANELS: PanelKind[] = ['commands', 'files', 'git'];
+const PANELS: PanelKind[] = ['commands', 'files', 'git', 'skills'];
 
 interface SavedTerminal {
   cwd: string;

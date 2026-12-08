@@ -7,7 +7,19 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron } from 'playwright-core';
-import { electronPath, envCommand, failCommand, MOD, PASTED_IMAGE, prsmCommand, serverCommand, sumCommand, waitPrompt } from './smoke-lib.mjs';
+import {
+  bellCommand,
+  electronPath,
+  envCommand,
+  failCommand,
+  functionCommand,
+  MOD,
+  PASTED_IMAGE,
+  prsmCommand,
+  serverCommand,
+  sumCommand,
+  waitPrompt,
+} from './smoke-lib.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = resolve(process.argv[2] ?? join(root, 'out', 'smoke'));
@@ -100,8 +112,8 @@ process.stdin.on('data', (d) => {
 `,
 );
 
-// Talks to PRSM's MCP server like an agent would: lists the tools and calls terminal_list.
-// Prints "mcp-probe:<number of tools>:list-ok:end".
+// Talks to PRSM's MCP server like an agent would: lists the tools, calls terminal_list and takes a
+// screenshot of the page in argv[2]. Prints "mcp-probe:<number of tools>:list-ok:image-ok:end".
 const mcpProbe = join(work, 'mcp-probe.mjs');
 writeFileSync(
   mcpProbe,
@@ -121,11 +133,30 @@ send({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', cap
 send({ method: 'notifications/initialized' });
 send({ id: 2, method: 'tools/list' });
 send({ id: 3, method: 'tools/call', params: { name: 'terminal_list', arguments: {} } });
-for (let i = 0; i < 200 && answers.size < 3; i++) await new Promise((r) => setTimeout(r, 50));
+send({ id: 4, method: 'tools/call', params: { name: 'view_screenshot', arguments: { target: process.argv[2], width: 400, height: 300 } } });
+for (let i = 0; i < 300 && answers.size < 4; i++) await new Promise((r) => setTimeout(r, 50));
 child.stdin.end();
 const tools = answers.get(2)?.result?.tools?.length ?? 0;
 const list = answers.get(3)?.result?.content?.[0]?.text ?? '';
-console.log('mcp-probe:' + tools + ':' + (list.includes('(you)') ? 'list-ok' : 'list-missing') + ':end');
+const image = answers.get(4)?.result?.content?.[0];
+const imageOk = image?.type === 'image' && image.mimeType === 'image/png' && image.data.length > 100;
+console.log('mcp-probe:' + tools + ':' + (list.includes('(you)') ? 'list-ok' : 'list-missing') + ':' + (imageOk ? 'image-ok' : 'image-missing') + ':end');
+`,
+);
+
+// Poses as an agent: animates a status line for 5 seconds like an agent at work, then falls quiet
+const fakeAgent = join(work, 'fake-agent.mjs');
+writeFileSync(
+  fakeAgent,
+  `const CR = String.fromCharCode(13);
+const LF = String.fromCharCode(10);
+let i = 0;
+const timer = setInterval(() => process.stdout.write(CR + '|/-'[i++ % 3] + ' Working ' + i), 100);
+setTimeout(() => {
+  clearInterval(timer);
+  process.stdout.write(CR + LF + 'Done. Anything else?' + LF);
+  setTimeout(() => process.exit(0), 30000);
+}, 5000);
 `,
 );
 
@@ -134,10 +165,11 @@ console.log('mcp-probe:' + tools + ':' + (list.includes('(you)') ? 'list-ok' : '
 const pathKey = Object.keys(process.env).find((k) => k.toLowerCase() === 'path') ?? 'PATH';
 const npmBin = join(root, 'node_modules', '.bin');
 const npmStartEnv = { NODE_ENV: 'production', npm_lifecycle_event: 'start', INIT_CWD: root, [pathKey]: npmBin + delimiter + process.env[pathKey] };
+const userData = join(work, 'userdata');
 const app = await electron.launch({
   executablePath: electronPath,
   args: [root, project],
-  env: { ...process.env, ...npmStartEnv, PRSM_USER_DATA: join(work, 'userdata') },
+  env: { ...process.env, ...npmStartEnv, PRSM_USER_DATA: userData },
 });
 
 let failed = false;
@@ -187,7 +219,8 @@ try {
   const page = await app.firstWindow();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  // the test page in a web view misses a file on purpose: its 404 is the page's problem, not PRSM's
+  page.on('console', (m) => m.type() === 'error' && !m.location().url?.startsWith('prsm-view:') && errors.push(m.text()));
 
   const visibleText = () => page.evaluate((sel) => document.querySelector(sel)?.textContent ?? '', visiblePage);
   const waitVisibleText = (text, timeout = 15000) =>
@@ -543,8 +576,9 @@ try {
   const reviewPage = (version) => `<!doctype html>
 <html><head><meta charset="utf-8"><title>Review</title><link rel="stylesheet" href="style.css"></head>
 <body><h1 id="title">${version}</h1><p id="boot"></p><p id="restored"></p><p id="accent"></p><p id="visits"></p>
-<button id="pick">Pick A</button> <button id="export">Export</button>
+<button id="pick">Pick A</button> <button id="export">Export</button> <img src="missing.png" alt="">
 <script>
+console.warn('page-warning-x');
 document.getElementById('boot').textContent = 'boot-' + Math.random().toString(36).slice(2);
 document.getElementById('accent').textContent = getComputedStyle(document.documentElement).getPropertyValue('--prsm-accent').trim();
 const visits = Number(localStorage.getItem('visits') || 0) + 1;
@@ -565,6 +599,7 @@ document.getElementById('export').onclick = () => {
   write('review/page.html', reviewPage('Version 1'));
   write('review/style.css', 'h1 { color: rgb(1, 2, 3); }\n');
   await runPrsm(['open', 'review/page.html', '--right']);
+  const viewId = await visibleMatch(/\(view (web-[\w-]+)\)/);
   const frame = page.frameLocator(`${visiblePage} .web-frame`);
   const frameText = (id) => frame.locator(`#${id}`).textContent({ timeout: 10000 }).catch(() => null);
   const waitFrameText = async (id, wanted, timeout = 10000) => {
@@ -607,17 +642,134 @@ document.getElementById('export').onclick = () => {
   check(await waitFrameText('title', 'Version 2'), 'The changed page shows up by itself');
   await page.screenshot({ path: join(outDir, '4-agent-view.png') });
 
+  // Agents check what they built: a screenshot rendered out of sight, with the problems while loading,
+  // and the console errors of the page in the view
+  const focusCaller = () => page.click(`${visiblePage} .pane[data-view-id="${callerId}"] .terminal-pane`);
+  await focusCaller();
+  await runPrsm(['screenshot', 'review/page.html', '--width', '800', '--height', '600']);
+  const shotSize = await visibleMatch(/Screenshot \((\d+×\d+)\)/);
+  const shotPath = await visibleMatch(/Screenshot \(\d+×\d+\): (.+?\.png)/);
+  const shotMissing = await visibleMatch(/(Not found: review\/missing\.png)/, 5000);
+  const shotWarning = await visibleMatch(/warning: (page-warning-x)/, 5000);
+  check(
+    shotSize === '800×600' && !!shotPath && existsSync(shotPath) && !!shotMissing && !!shotWarning,
+    'prsm screenshot: PNG of the page with its problems: ' + JSON.stringify({ shotSize, shotPath, shotMissing, shotWarning }),
+  );
+  await runPrsm(['view', 'errors', viewId ?? 'x']);
+  const liveProblems = await visibleMatch(/(\d+ problem\(s\) since it loaded)/);
+  const liveWarning = await visibleMatch(/warning: (page-warning-x)/, 5000);
+  check(!!liveProblems && !!liveWarning, 'prsm view errors: console errors of the page in the view: ' + liveProblems);
+
   // closes the server terminal it opened; then MCP: the same functions as tools
-  await page.click(`${visiblePage} .pane[data-view-id="${callerId}"] .terminal-pane`);
   await runPrsm(['terminal', 'close', agentId ?? 'x']);
   await page.waitForFunction((n) => document.querySelectorAll('.tab').length === n, beforeAgent.count, { timeout: 5000 }).catch(() => {});
   check((await tabState()).count === beforeAgent.count, 'prsm terminal close closes the agent’s terminal');
-  await page.keyboard.type(`node "${mcpProbe.replace(/\\/g, '/')}"`);
+  await page.keyboard.type(`node "${mcpProbe.replace(/\\/g, '/')}" "${join(project, 'review', 'page.html').replace(/\\/g, '/')}"`);
   await page.keyboard.press('Enter');
-  const mcp = await visibleMatch(/mcp-probe:(\d+:[\w-]+):end/);
-  check(mcp === '10:list-ok', 'MCP server: lists the tools and runs them: ' + mcp);
+  const mcp = await visibleMatch(/mcp-probe:(\d+:[\w-]+:[\w-]+):end/);
+  check(mcp === '13:list-ok:image-ok', 'MCP server: lists the tools, runs them, returns screenshots as images: ' + mcp);
   // the probe ends a moment after its output (Git Bash takes a while); still running, it would hold up closing PRSM
   await waitPrompt(page, `${visiblePage} .pane.focused`);
+
+  // ---------------------------------------------------------------- A terminal wants the user
+  // prsm notify, an agent that falls quiet after working, and a bell: badge on the project, ✳ on the
+  // terminal, a toast or (window in the background) a desktop notification; looking at it clears it.
+  await runPrsm(['terminal', 'open', '--title', 'Helper', sumCommand('helper', 1, 1)]);
+  const helperId = await visibleMatch(/Opened terminal (term-[\w-]+)/);
+  await runPrsm(['terminal', 'wait', helperId ?? 'x', '--timeout', '20']);
+  await visibleMatch(/(The command has finished)/);
+  const notifiedWith = async (text, timeout = 8000) => {
+    for (const end = Date.now() + timeout; Date.now() < end; await page.waitForTimeout(200)) {
+      if ((await page.evaluate(() => document.querySelector('.toast')?.textContent ?? '')).includes(text)) return 'toast';
+      const desktop = await app.evaluate(() => (globalThis.prsmTestNotifications ?? []).map((n) => `${n.title} ${n.body}`).join('\n'));
+      if (desktop.includes(text)) return 'notification';
+    }
+    return null;
+  };
+  const waitingBadge = (present, timeout = 15000) =>
+    page
+      .waitForFunction((p) => !!document.querySelector('.proj.active .proj-wait') === p, present, { timeout })
+      .then(
+        () => true,
+        () => false,
+      );
+  const tabIndexOf = (viewIdToFind) =>
+    page.evaluate((id) => [...document.querySelectorAll('.tab-page')].findIndex((p) => p.querySelector(`.pane[data-view-id="${id}"]`)), viewIdToFind);
+  const lookAt = async (id) => {
+    await page.locator('.tab').nth(await tabIndexOf(id)).click();
+    await page.waitForTimeout(200);
+  };
+  const backToCaller = async () => {
+    await lookAt(callerId);
+    await focusCaller();
+  };
+  await runPrsm(['terminal', 'send', helperId ?? 'x', prsmCommand(['notify', 'Rating page ready'])]);
+  const notifyShown = await notifiedWith('Rating page ready');
+  check((await waitingBadge(true)) && !!notifyShown, 'prsm notify: badge on the project and ' + notifyShown);
+  await lookAt(helperId);
+  check(await waitingBadge(false, 3000), 'Looking at the terminal clears it');
+  await backToCaller();
+  await runPrsm(['terminal', 'send', helperId ?? 'x', functionCommand('claude', `node "${fakeAgent.replace(/\\/g, '/')}"`)]);
+  await page.waitForTimeout(500);
+  await runPrsm(['terminal', 'send', helperId ?? 'x', 'claude']);
+  const quietShown = (await waitingBadge(true, 25000)) && (await notifiedWith('Claude is waiting for you'));
+  check(!!quietShown, 'An agent that falls quiet after working is waiting: ' + quietShown);
+  await page.screenshot({ path: join(outDir, '5-waiting.png') });
+  await runPrsm(['terminal', 'stop', helperId ?? 'x']);
+  await lookAt(helperId);
+  await backToCaller();
+  await runPrsm(['terminal', 'send', helperId ?? 'x', bellCommand]);
+  const bellShown = (await waitingBadge(true)) && (await notifiedWith('rang the bell'));
+  check(!!bellShown, 'A bell in a terminal in the background: ' + bellShown);
+  await runPrsm(['terminal', 'close', helperId ?? 'x']);
+  check(await waitingBadge(false, 5000), 'Closing the terminal clears it');
+
+  // ---------------------------------------------------------------- Skill library
+  await page.click('.rail-btn:has-text("Skills")');
+  await page.waitForSelector('.panel-title:text-is("Skills")', { timeout: 5000 });
+  await page.waitForSelector('.panel .hint:has-text("No skills yet")', { timeout: 5000 });
+  await page.click('.panel-head .icon-btn[title="New skill in the library"]');
+  await page.fill('.dialog input', 'review-ui');
+  await page.fill('.dialog textarea', 'Checks UI changes against the design rules. Use when reviewing UI.');
+  await page.click('.dialog button[type=submit]');
+  await page.waitForSelector('.skill.missing:has-text("review-ui")', { timeout: 5000 });
+  const skillOpened = await page
+    .waitForFunction(() => document.querySelector('.tab.active .tab-title')?.textContent === 'SKILL.md', null, { timeout: 5000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  check(skillOpened && existsSync(join(userData, 'skills', 'review-ui', 'SKILL.md')), 'New skill in the library, its SKILL.md opens');
+  await page.hover('.skill:has-text("review-ui")');
+  await page.click('.skill:has-text("review-ui") .skill-add');
+  const projectSkill = join(project, '.claude', 'skills', 'review-ui', 'SKILL.md');
+  await page.waitForSelector('.skill.same:has-text("review-ui")', { timeout: 5000 }).catch(() => {});
+  check(existsSync(projectSkill) && readFileSync(projectSkill, 'utf8').includes('description: Checks UI changes'), 'Skill from the library added to the project (.claude/skills)');
+  writeFileSync(projectSkill, readFileSync(projectSkill, 'utf8') + '\nChanged in the project.\n');
+  mkdirSync(join(project, '.agents', 'skills', 'local-only'), { recursive: true });
+  write('.agents/skills/local-only/SKILL.md', '---\nname: local-only\ndescription: >\n  Only in this\n  project.\n---\n\n# Local\n');
+  const recognized = await page
+    .waitForFunction(
+      () =>
+        !!document.querySelector('.skill.differs') &&
+        [...document.querySelectorAll('.skill.project-only')].some((r) => r.textContent?.includes('local-only') && r.textContent.includes('Only in this project.')),
+      null,
+      { timeout: 10000 },
+    )
+    .then(
+      () => true,
+      () => false,
+    );
+  check(recognized, 'A changed copy and a skill only in the project are recognized');
+  await page.click('.skill.project-only:has-text("local-only") .btn');
+  await page.waitForSelector('.skill.same:has-text("local-only")', { timeout: 5000 }).catch(() => {});
+  check(existsSync(join(userData, 'skills', 'local-only', 'SKILL.md')), 'A skill of the project goes into the library');
+  await page.click('.skill:has-text("review-ui")', { button: 'right' });
+  await page.click('.menu-item:has-text("Remove from this project")');
+  await page.click('.dialog button[type=submit]');
+  await page.waitForSelector('.skill.missing:has-text("review-ui")', { timeout: 5000 }).catch(() => {});
+  check(!existsSync(join(project, '.claude', 'skills', 'review-ui')) && existsSync(join(userData, 'skills', 'review-ui')), 'Removed from the project, still in the library');
+  await page.screenshot({ path: join(outDir, '6-skills.png') });
 
   // Suche
   await page.keyboard.press(`${MOD}+Shift+P`);

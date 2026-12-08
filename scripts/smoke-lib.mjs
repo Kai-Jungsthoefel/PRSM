@@ -100,3 +100,11 @@ export function prsmCommand(args) {
   const quote = (a) => (/^[\w./:=-]+$/.test(a) ? a : `'${posix ? a.replace(/'/g, "'\\''") : a.replace(/'/g, "''")}'`);
   return ['prsm', ...args].map((a, i) => (i ? quote(String(a)) : a)).join(' ');
 }
+
+/** Command that rings the terminal bell */
+export const bellCommand = posix ? "printf '\\a'" : 'Write-Host -NoNewline ([char]7)';
+
+/** Defines a shell function `name` that runs `command` (e.g. to pose as an agent called claude) */
+export function functionCommand(name, command) {
+  return posix ? `${name}() { ${command}; }` : `function ${name} { ${command} }`;
+}

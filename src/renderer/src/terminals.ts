@@ -32,10 +32,16 @@ interface SessionHooks {
   /** `started`: commandStarted already reported this command. */
   commandFinished(session: TerminalSession, command: string, cwd: string, ok: boolean, started: boolean): void;
   closeRequested(session: TerminalSession): void;
+  /** The program in the terminal wants the user: a bell, a notification (OSC 9/777), `prsm notify`, or an agent fell quiet. */
+  attention(session: TerminalSession, message: string): void;
 }
 
+/** An agent that wrote for this long after the user's last key and then fell quiet for QUIET_MS is waiting. */
+const WORK_MS = 3000;
+const QUIET_MS = 4000;
+
 const sessions = new Map<string, TerminalSession>();
-let hooks: SessionHooks = { changed() {}, commandStarted() {}, commandFinished() {}, closeRequested() {} };
+let hooks: SessionHooks = { changed() {}, commandStarted() {}, commandFinished() {}, closeRequested() {}, attention() {} };
 
 export function setSessionHooks(h: SessionHooks): void {
   hooks = h;
@@ -102,6 +108,8 @@ export class TerminalSession {
   shell: ShellKind = IS_WINDOWS ? 'pwsh' : 'bash';
   /** ID of the terminal whose agent opened this one (`prsm terminal open`); only such terminals take orders from agents */
   openedBy: string | undefined;
+  /** what the program here wants from the user (an agent waits, a bell); until the user turns to the terminal */
+  waiting: string | undefined;
 
   private readonly fitAddon = new FitAddon();
   private opened = false;
@@ -123,6 +131,11 @@ export class TerminalSession {
   /** line where the output of the running (or last) command starts; for agents waiting on it */
   private commandMarker: IMarker | undefined;
   private readonly outputListeners = new Set<() => void>();
+  private lastInput = 0;
+  private lastOutput = 0;
+  /** start of the current stretch of output without a pause of QUIET_MS */
+  private burstStart = 0;
+  private quietTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(init: SessionInit) {
     this.id = init.id;
@@ -153,7 +166,22 @@ export class TerminalSession {
       return true;
     });
     this.term.onData((data) => this.handleInput(data));
-    this.term.onWriteParsed(() => this.outputListeners.forEach((l) => l()));
+    this.term.onWriteParsed(() => {
+      this.outputListeners.forEach((l) => l());
+      this.trackOutput();
+    });
+    // the program wants the user: bell, or a notification like in iTerm2 (OSC 9) and Ghostty/WezTerm (OSC 777)
+    this.term.onBell(() => this.signal(this.isAgent ? `${this.agentName} needs you` : 'The terminal rang the bell'));
+    this.term.parser.registerOscHandler(9, (data) => {
+      // OSC 9;4;… is ConEmu's progress bar, 9;9;… its folder: numbers first, no message
+      if (!/^\d+;/.test(data) && data.trim()) this.signal(data.trim());
+      return true;
+    });
+    this.term.parser.registerOscHandler(777, (data) => {
+      const [kind, title, ...body] = data.split(';');
+      if (kind === 'notify') this.signal([title, body.join(';')].filter((s) => s?.trim()).join(': ') || `${this.agentName} needs you`);
+      return true;
+    });
     this.term.onResize(({ cols, rows }) => {
       if (this.ptyStarted && !this.exited) api.ptyResize(this.id, cols, rows);
     });
@@ -192,6 +220,42 @@ export class TerminalSession {
   /** Läuft gerade ein KI-Agent im Terminal? (für das ✳ im Tab) */
   get isAgent(): boolean {
     return this.running && /^(claude|codex|opencode|copilot|gemini|aider)(\.cmd|\.exe)?(\s|$)/i.test(this.runningCommand);
+  }
+
+  /** "Claude", "Codex" … from the command line of the running agent */
+  get agentName(): string {
+    const name = /^\S+/.exec(this.runningCommand)?.[0]?.replace(/\.(cmd|exe)$/i, '') ?? 'The agent';
+    return name[0]!.toUpperCase() + name.slice(1);
+  }
+
+  /** The program wants the user (see SessionHooks.attention); also `prsm notify` of the agent in here. */
+  signal(message: string): void {
+    if (!this.exited) hooks.attention(this, message);
+  }
+
+  /** The user turned to this terminal. */
+  clearWaiting(): void {
+    if (this.waiting === undefined) return;
+    this.waiting = undefined;
+    hooks.changed();
+  }
+
+  /**
+   * An agent that has worked (written output for a while after the user's last key, i.e. not just the
+   * echo of typing) and then falls quiet, waits for the user: done, a question, or a permission.
+   * Works without any setup in the agent: while they work, agents animate their status line.
+   */
+  private trackOutput(): void {
+    const now = Date.now();
+    if (now - this.lastOutput > QUIET_MS) this.burstStart = now;
+    this.lastOutput = now;
+    clearTimeout(this.quietTimer);
+    if (!this.isAgent) return;
+    this.quietTimer = setTimeout(() => {
+      if (this.isAgent && this.waiting === undefined && this.lastOutput - Math.max(this.burstStart, this.lastInput) >= WORK_MS) {
+        this.signal(`${this.agentName} is waiting for you`);
+      }
+    }, QUIET_MS);
   }
 
   /** Hängt das Terminal in den sichtbaren Container und startet bei Bedarf die Shell. */
@@ -397,6 +461,7 @@ export class TerminalSession {
     this.inputMarker?.dispose();
     this.commandMarker?.dispose();
     this.outputListeners.clear();
+    clearTimeout(this.quietTimer);
     this.term.dispose();
     this.el.remove();
     sessions.delete(this.id);
@@ -463,6 +528,11 @@ export class TerminalSession {
   }
 
   private handleInput(data: string): void {
+    // xterm's own answers (focus in/out, device attributes, cursor position) are no keys of the user
+    if (!/^\x1b\[[?>]?[\d;]*[cRnIO]$/.test(data)) {
+      this.lastInput = Date.now();
+      this.clearWaiting();
+    }
     if (this.exited) {
       hooks.closeRequested(this);
       return;

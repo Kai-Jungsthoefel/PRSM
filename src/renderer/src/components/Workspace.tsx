@@ -38,14 +38,23 @@ import { FilesPanel } from './FilesPanel';
 import { FileView } from './FileView';
 import { GitPanel } from './GitPanel';
 import { HistoryView } from './HistoryView';
-import { IconBranch, IconClose, IconFile, IconFolder, IconGlobe, IconHistory, IconPlay, IconPlus, IconPopOut, IconSplitDown, IconSplitRight, IconTerminal } from './icons';
+import { IconBook, IconBranch, IconClose, IconFile, IconFolder, IconGlobe, IconHistory, IconPlay, IconPlus, IconPopOut, IconSplitDown, IconSplitRight, IconTerminal } from './icons';
+import { SkillsPanel } from './SkillsPanel';
 import { WebView } from './WebView';
 
 const PANELS: { kind: PanelKind; label: string }[] = [
   { kind: 'commands', label: 'Commands' },
   { kind: 'files', label: 'Files' },
   { kind: 'git', label: 'Git' },
+  { kind: 'skills', label: 'Skills' },
 ];
+
+const PANEL_ICONS: Record<PanelKind, preact.ComponentChildren> = {
+  commands: <IconPlay size={16} />,
+  files: <IconFolder size={16} />,
+  git: <IconBranch size={16} />,
+  skills: <IconBook size={16} />,
+};
 
 const DRAG_TYPE = 'text/x-prsm';
 
@@ -67,6 +76,13 @@ function ViewIcon({ view }: { view: View }) {
   if (view.kind === 'terminal') {
     const s = getSession(view.id);
     if (s?.exited) return <span class="view-icon exited">■</span>;
+    if (s?.waiting !== undefined) {
+      return (
+        <span class="view-icon waiting" title={s.waiting}>
+          ✳
+        </span>
+      );
+    }
     if (s?.isAgent) return <span class="view-icon claude" title="AI agent running">✳</span>;
     return (
       <span class={'view-icon' + (s?.running ? ' running' : '')}>
@@ -380,7 +396,8 @@ function TabBar({ ws }: { ws: Workspace }) {
             }
             title={
               (tab.name ? `${tab.name} – ${viewTitle(focused)}` : 'Double-click to rename · drag to dock') +
-              (tab.attention && tab.id !== ws.activeTabId ? '\nAn agent opened or changed something here' : '')
+              (tab.attention && tab.id !== ws.activeTabId ? '\nAn agent opened or changed something here' : '') +
+              views.map((v) => (v.kind === 'terminal' ? getSession(v.id)?.waiting : undefined)).filter(Boolean).map((w) => `\n${w}`).join('')
             }
             draggable={!renaming}
             onDragStart={(e) => {
@@ -473,7 +490,7 @@ export function WorkspaceView({ ws, visible }: { ws: Workspace; visible: boolean
             title={p.label}
             onClick={() => togglePanel(p.kind)}
           >
-            <span class="rail-icon">{p.kind === 'commands' ? <IconPlay size={16} /> : p.kind === 'files' ? <IconFolder size={16} /> : <IconBranch size={16} />}</span>
+            <span class="rail-icon">{PANEL_ICONS[p.kind]}</span>
             <span class="rail-label">{p.label}</span>
           </button>
         ))}
@@ -483,6 +500,7 @@ export function WorkspaceView({ ws, visible }: { ws: Workspace; visible: boolean
           {ws.panel === 'commands' && <CommandsPanel project={project} />}
           {ws.panel === 'files' && <FilesPanel project={project} ws={ws} visible={visible} />}
           {ws.panel === 'git' && <GitPanel project={project} ws={ws} visible={visible} />}
+          {ws.panel === 'skills' && <SkillsPanel project={project} visible={visible} />}
         </aside>
       )}
       <section class="tabs-area">

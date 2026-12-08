@@ -78,6 +78,15 @@ const api: PrsmApi = {
   webViewSave: (origin, pathname, name, json) => ipcRenderer.invoke('view:save', origin, pathname, name, json),
   webViewLoad: (origin, pathname, name) => ipcRenderer.invoke('view:load', origin, pathname, name),
   webViewDownload: (origin, pathname, filename, bytes) => ipcRenderer.invoke('view:download', origin, pathname, filename, bytes),
+  webViewProblems: (target) => ipcRenderer.invoke('view:problems', target),
+  webViewCapture: (target, projectPath, accent, opts) => ipcRenderer.invoke('view:capture', target, projectPath, accent, opts),
+
+  notify: (title, body, tag) => ipcRenderer.send('app:notify', title, body, tag),
+  onNotificationClick: (cb) => listen('app:notification-click', cb),
+
+  skillsOverview: (projectPath) => ipcRenderer.invoke('skills:overview', projectPath),
+  skillsAction: (action) => ipcRenderer.invoke('skills:action', action),
+  skillsPickFolder: () => ipcRenderer.invoke('skills:pick-folder'),
 };
 
 contextBridge.exposeInMainWorld('prsm', api);

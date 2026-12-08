@@ -304,6 +304,22 @@ a {
   place-items: center;
 }
 
+/* an agent in this project waits for the user */
+.proj-wait {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  border: 1.5px solid var(--c);
+  color: var(--text-strong);
+  font-size: 12px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
 .proj-key {
   display: none;
   position: absolute;
@@ -561,6 +577,59 @@ a {
 
 .cmd.failed .cmd-meta {
   color: color-mix(in srgb, var(--red) 70%, var(--faint));
+}
+
+/* Skills */
+
+.skill {
+  align-items: flex-start;
+}
+
+.skill .cmd-name {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.skill-desc {
+  font-size: 11.5px;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.skill .btn.small {
+  flex: none;
+  margin-top: 1px;
+}
+
+.skill.missing .skill-add {
+  visibility: hidden;
+}
+
+.skill.missing:hover .skill-add {
+  visibility: visible;
+}
+
+.skill.missing .cmd-name {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.skill-state {
+  flex: none;
+  color: var(--green);
+  font-weight: 700;
+  padding: 2px 6px;
+}
+
+.skill-differs {
+  color: var(--yellow);
+}
+
+.skills-foot {
+  padding-top: 14px;
 }
 
 /* Dateibaum */
@@ -1288,6 +1357,13 @@ a {
   color: var(--purple);
 }
 
+/* the program in this terminal waits for the user */
+.view-icon.waiting {
+  color: var(--accent);
+  font-size: 14px;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
 /* an agent opened or changed something in this tab while it was in the background: a dot in place
    of ✕, like an unsaved file in an editor; hovering the tab brings ✕ back */
 .tab.attention .tab-title {
@@ -1816,6 +1892,17 @@ body.resizing.column {
   border-radius: 8px;
   padding: 12px 14px;
   overflow-x: auto;
+}
+
+/* YAML frontmatter, e.g. name and description of a SKILL.md */
+.markdown pre.md-frontmatter {
+  background: none;
+  border: none;
+  border-left: 3px solid var(--accent);
+  border-radius: 0;
+  padding: 2px 12px;
+  color: var(--muted);
+  white-space: pre-wrap;
 }
 
 .markdown pre code {

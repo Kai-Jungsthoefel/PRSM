@@ -16,7 +16,17 @@ export default defineConfig({
       },
     },
   },
-  preload: {},
+  preload: {
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve(__dirname, 'src/preload/index.ts'),
+          // windows of PRSM's own for HTML pages (screenshots for agents)
+          view: resolve(__dirname, 'src/preload/view.ts'),
+        },
+      },
+    },
+  },
   renderer: {
     plugins: [preact()],
   },

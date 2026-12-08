@@ -33,14 +33,19 @@ async function pasteDir(): Promise<string> {
  * Legt ein eingefügtes Bild (z. B. vom Snipping Tool) als PNG ab und gibt den Pfad zurück.
  * Claude Code macht aus einem eingefügten Bildpfad ein angehängtes Bild. Bilder älter als eine Woche werden aufgeräumt.
  */
-export async function savePastedImage(png: Buffer): Promise<string> {
+export function savePastedImage(png: Buffer): Promise<string> {
+  return saveImage(png, 'image');
+}
+
+/** Saves a PNG in the same folder, e.g. screenshots for agents (prefix "screenshot"); returns the path. */
+export async function saveImage(png: Buffer, prefix: string): Promise<string> {
   const dir = await pasteDir();
   await pruneOldImages(dir);
   const d = new Date();
   const pad = (n: number): string => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
   for (let i = 1; ; i++) {
-    const file = join(dir, `image-${stamp}${i > 1 ? '-' + i : ''}.png`);
+    const file = join(dir, `${prefix}-${stamp}${i > 1 ? '-' + i : ''}.png`);
     try {
       await writeFile(file, png, { flag: 'wx' });
       return file;

@@ -10,11 +10,13 @@ import {
   net,
   protocol,
   screen,
+  session,
   shell,
   type BrowserWindowConstructorOptions,
   type WebContents,
 } from 'electron';
-import type { GitChangedFile, PtyCreateOptions, ProjectPatch, SavedCommand } from '../shared/types';
+import type { ControlResponse, GitChangedFile, PtyCreateOptions, ProjectPatch, SavedCommand } from '../shared/types';
+import { binDir, cliPath, ControlServer, skillDir } from './control';
 import { APP_ID, iconPath, setupExplorerMenu, setupMacMenu, setupShortcuts } from './desktop';
 import { FileWatcher, listDir, packageScripts, readTextFile, savePastedImage, writeTextFile } from './files';
 import { gitCommitDetails, gitCommitFileDiff, gitDiff, gitLog, gitShow, gitStatus } from './git';
@@ -22,6 +24,7 @@ import { PtyManager } from './pty';
 import { answerClose, guardClose, loadSession, saveSession } from './session';
 import { normalizePath, samePath, Store } from './store';
 import { SpeechToText } from './stt';
+import { VIEW_SCHEME, ViewServer } from './views';
 
 const TITLEBAR_HEIGHT = 36;
 const IS_MAC = process.platform === 'darwin';
@@ -37,6 +40,8 @@ if (backgroundWindow) app.commandLine.appendSwitch('disable-features', 'Calculat
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'ckfile', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+  // HTML pages in a PRSM tab (views.ts); standard + secure: own origin with localStorage
+  { scheme: VIEW_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
 ]);
 
 if (!app.requestSingleInstanceLock()) {
@@ -51,9 +56,18 @@ let store: Store;
 let pendingOpen: string | null = null;
 
 const target = (): WebContents | null => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null);
-const ptys = new PtyManager(target);
+const control = new ControlServer(target);
+const ptys = new PtyManager(target, () => ({
+  env: { ...control.env(), PRSM_NODE: process.execPath, PRSM_CLI: cliPath(app.getAppPath()) },
+  binDir: binDir(app.getAppPath()),
+}));
 const watcher = new FileWatcher(target);
+const views = new ViewServer(target);
 const stt = new SpeechToText(target);
+
+/** Pages in a web view may load themselves, other pages of PRSM's views and local dev servers. */
+const LOCAL_URL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i;
+const frameUrlAllowed = (url: string): boolean => url.startsWith(`${VIEW_SCHEME}:`) || LOCAL_URL.test(url) || /^(about|blob):/i.test(url);
 
 /** Sucht in den Startargumenten nach einem Ordner, der als Projekt geöffnet werden soll. */
 function folderFromArgs(argv: string[]): string | null {
@@ -130,6 +144,12 @@ function createWindow(): void {
     if (process.env.ELECTRON_RENDERER_URL && url.startsWith(process.env.ELECTRON_RENDERER_URL)) return;
     event.preventDefault();
     if (/^https?:/i.test(url)) void shell.openExternal(url);
+  });
+  // links in a web view to the outside open in the browser
+  wc.on('will-frame-navigate', (details) => {
+    if (details.isMainFrame || frameUrlAllowed(details.url)) return;
+    details.preventDefault();
+    if (/^https?:/i.test(details.url)) void shell.openExternal(details.url);
   });
   wc.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
@@ -253,6 +273,17 @@ function registerIpc(): void {
 
   ipcMain.handle('setup:explorer', () => setupExplorerMenu());
   ipcMain.handle('setup:shortcuts', () => setupShortcuts());
+  ipcMain.on('control:response', (_e, id: number, response: ControlResponse) => control.answer(id, response));
+  ipcMain.handle('agent:setup', () => ({ cli: cliPath(app.getAppPath()), skill: skillDir(app.getAppPath()) }));
+
+  ipcMain.handle('view:open', (_e, path: string, projectPath: string, accent: string) => views.open(path, projectPath, accent));
+  ipcMain.on('view:release', (_e, path: string) => views.release(path));
+  ipcMain.handle('view:save', (_e, origin: string, pathname: string, name: string, json: string) => views.save(origin, pathname, name, json));
+  ipcMain.handle('view:load', (_e, origin: string, pathname: string, name: string) => views.load(origin, pathname, name));
+  ipcMain.handle('view:download', (_e, origin: string, pathname: string, filename: string, bytes: Uint8Array) =>
+    views.download(origin, pathname, filename, bytes),
+  );
+
   ipcMain.on('window:titlebar', (_e, color: string, symbolColor: string) => {
     // the Mac has no colored window buttons
     if (!mainWindow || IS_MAC || !/^#[0-9a-f]{6}$/i.test(color) || !/^#[0-9a-f]{6}$/i.test(symbolColor)) return;
@@ -279,6 +310,19 @@ void app.whenReady().then(() => {
     const filePath = decodeURIComponent(url.pathname.replace(/^\//, ''));
     return net.fetch(pathToFileURL(filePath).toString());
   });
+  protocol.handle(VIEW_SCHEME, (request) => views.handle(request));
+  // Dev servers that forbid being shown in a frame (X-Frame-Options, CSP frame-ancestors) still show up in a web view
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    if (details.resourceType !== 'subFrame' || !LOCAL_URL.test(details.url) || !details.responseHeaders) return callback({});
+    const headers = { ...details.responseHeaders };
+    for (const key of Object.keys(headers)) {
+      const name = key.toLowerCase();
+      if (name === 'x-frame-options') delete headers[key];
+      else if (name === 'content-security-policy') headers[key] = headers[key]!.map((v) => v.replace(/frame-ancestors[^;]*;?/gi, ''));
+    }
+    callback({ responseHeaders: headers });
+  });
+  control.start();
 
   registerIpc();
   if (IS_MAC) {
@@ -299,6 +343,8 @@ void app.whenReady().then(() => {
 app.on('will-quit', () => {
   ptys.killAll();
   watcher.closeAll();
+  views.closeAll();
+  control.stop();
   stt.stop();
   store?.flush();
 });

@@ -67,6 +67,17 @@ const api: PrsmApi = {
   setupExplorerMenu: () => ipcRenderer.invoke('setup:explorer'),
   setupShortcuts: () => ipcRenderer.invoke('setup:shortcuts'),
   setTitleBarColor: (background, symbols) => ipcRenderer.send('window:titlebar', background, symbols),
+
+  onControlRequest: (cb) => listen('control:request', cb),
+  controlRespond: (id, response) => ipcRenderer.send('control:response', id, response),
+  agentSetup: () => ipcRenderer.invoke('agent:setup'),
+
+  webViewOpen: (path, projectPath, accent) => ipcRenderer.invoke('view:open', path, projectPath, accent),
+  webViewRelease: (path) => ipcRenderer.send('view:release', path),
+  onWebViewChanged: (cb) => listen('view:changed', cb),
+  webViewSave: (origin, pathname, name, json) => ipcRenderer.invoke('view:save', origin, pathname, name, json),
+  webViewLoad: (origin, pathname, name) => ipcRenderer.invoke('view:load', origin, pathname, name),
+  webViewDownload: (origin, pathname, filename, bytes) => ipcRenderer.invoke('view:download', origin, pathname, filename, bytes),
 };
 
 contextBridge.exposeInMainWorld('prsm', api);

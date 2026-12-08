@@ -1,5 +1,6 @@
 import { render } from 'preact';
 import { App } from './components/App';
+import { initControl } from './control';
 import { initDictation } from './dictation';
 import { PLATFORM } from './platform';
 import { initStore } from './store';
@@ -10,3 +11,5 @@ document.documentElement.dataset.platform = PLATFORM;
 render(<App />, document.getElementById('app')!);
 void initStore();
 initDictation();
+// requests of agents (`prsm`, MCP) from the terminals
+initControl();

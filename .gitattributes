@@ -1,2 +1,5 @@
 # Shell startup scripts always with LF, also when checked out on Windows: bash and zsh trip over CRLF
 resources/shell/** text eol=lf
+# PRSM's own commands for the terminals: the sh script with LF, the batch file with CRLF
+resources/bin/prsm text eol=lf
+resources/bin/*.cmd text eol=crlf

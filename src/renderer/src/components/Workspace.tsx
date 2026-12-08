@@ -38,7 +38,8 @@ import { FilesPanel } from './FilesPanel';
 import { FileView } from './FileView';
 import { GitPanel } from './GitPanel';
 import { HistoryView } from './HistoryView';
-import { IconBranch, IconClose, IconFile, IconFolder, IconHistory, IconPlay, IconPlus, IconPopOut, IconSplitDown, IconSplitRight, IconTerminal } from './icons';
+import { IconBranch, IconClose, IconFile, IconFolder, IconGlobe, IconHistory, IconPlay, IconPlus, IconPopOut, IconSplitDown, IconSplitRight, IconTerminal } from './icons';
+import { WebView } from './WebView';
 
 const PANELS: { kind: PanelKind; label: string }[] = [
   { kind: 'commands', label: 'Commands' },
@@ -87,6 +88,13 @@ function ViewIcon({ view }: { view: View }) {
       </span>
     );
   }
+  if (view.kind === 'web') {
+    return (
+      <span class="view-icon web">
+        <IconGlobe size={12} />
+      </span>
+    );
+  }
   return (
     <span class="view-icon diff">
       <IconBranch size={12} />
@@ -104,6 +112,8 @@ function ViewContent({ project, ws, view, visible }: { project: Project; ws: Wor
       return <DiffView project={project} source={view.source} />;
     case 'history':
       return <HistoryView project={project} view={view} visible={visible} gitTick={ws.gitTick} />;
+    case 'web':
+      return <WebView project={project} view={view} />;
   }
 }
 
@@ -364,10 +374,14 @@ function TabBar({ ws }: { ws: Workspace }) {
             class={
               'tab' +
               (tab.id === ws.activeTabId ? ' active' : '') +
+              (tab.attention && tab.id !== ws.activeTabId ? ' attention' : '') +
               (dropIndex === i ? ' drop-before' : '') +
               (dropIndex === i + 1 && i === ws.tabs.length - 1 ? ' drop-after' : '')
             }
-            title={tab.name ? `${tab.name} – ${viewTitle(focused)}` : 'Double-click to rename · drag to dock'}
+            title={
+              (tab.name ? `${tab.name} – ${viewTitle(focused)}` : 'Double-click to rename · drag to dock') +
+              (tab.attention && tab.id !== ws.activeTabId ? '\nAn agent opened or changed something here' : '')
+            }
             draggable={!renaming}
             onDragStart={(e) => {
               e.dataTransfer?.setData(DRAG_TYPE, tab.id);

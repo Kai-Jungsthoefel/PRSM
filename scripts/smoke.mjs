@@ -2,12 +2,12 @@
 // teilt Kacheln, öffnet Markdown, Git und die Suche und legt Screenshots ab.
 //   npm run build && node scripts/smoke.mjs [ausgabeordner]
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron } from 'playwright-core';
-import { electronPath, envCommand, failCommand, MOD, PASTED_IMAGE, serverCommand, sumCommand, waitPrompt } from './smoke-lib.mjs';
+import { electronPath, envCommand, failCommand, MOD, PASTED_IMAGE, prsmCommand, serverCommand, sumCommand, waitPrompt } from './smoke-lib.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = resolve(process.argv[2] ?? join(root, 'out', 'smoke'));
@@ -97,6 +97,35 @@ process.stdin.on('data', (d) => {
     process.exit(0);
   }
 });
+`,
+);
+
+// Talks to PRSM's MCP server like an agent would: lists the tools and calls terminal_list.
+// Prints "mcp-probe:<number of tools>:list-ok:end".
+const mcpProbe = join(work, 'mcp-probe.mjs');
+writeFileSync(
+  mcpProbe,
+  `import { spawn } from 'node:child_process';
+const child = spawn(process.execPath, [process.env.PRSM_CLI, 'mcp'], { stdio: ['pipe', 'pipe', 'inherit'] });
+const answers = new Map();
+let buf = '';
+child.stdout.on('data', (d) => {
+  buf += d;
+  for (let i; (i = buf.indexOf('\\n')) >= 0; buf = buf.slice(i + 1)) {
+    const m = JSON.parse(buf.slice(0, i));
+    answers.set(m.id, m);
+  }
+});
+const send = (m) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n');
+send({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'probe', version: '1' } } });
+send({ method: 'notifications/initialized' });
+send({ id: 2, method: 'tools/list' });
+send({ id: 3, method: 'tools/call', params: { name: 'terminal_list', arguments: {} } });
+for (let i = 0; i < 200 && answers.size < 3; i++) await new Promise((r) => setTimeout(r, 50));
+child.stdin.end();
+const tools = answers.get(2)?.result?.tools?.length ?? 0;
+const list = answers.get(3)?.result?.content?.[0]?.text ?? '';
+console.log('mcp-probe:' + tools + ':' + (list.includes('(you)') ? 'list-ok' : 'list-missing') + ':end');
 `,
 );
 
@@ -464,6 +493,131 @@ try {
   await page.screenshot({ path: join(outDir, '3-git-verlauf.png') });
   const explainPrompt = await copiedBy(page.locator('.copy-explain-prompt'), 'Please briefly explain');
   check(explainPrompt.includes('Suche zusammengeführt') && explainPrompt.includes('Beispielprojekt'), 'Prompt „Commit erklären“ kopiert: ' + explainPrompt);
+
+  // ---------------------------------------------------------------- Agents: `prsm` in a terminal
+  // An agent opens a terminal for a server in the background, waits for its output and reads it;
+  // the user's own terminals don't take its orders.
+  await page.keyboard.press(`${MOD}+Shift+T`);
+  await waitPrompt(page, `${visiblePage} .pane.focused`);
+  const callerId = await page.evaluate((sel) => document.querySelector(`${sel} .pane.focused`)?.getAttribute('data-view-id'), visiblePage);
+  const tabState = () =>
+    page.evaluate(() => {
+      const tabs = [...document.querySelectorAll('.tab')];
+      return { count: tabs.length, active: tabs.findIndex((t) => t.classList.contains('active')), attention: tabs.filter((t) => t.classList.contains('attention')).length };
+    });
+  const beforeAgent = await tabState();
+  const runPrsm = async (args) => {
+    await page.keyboard.type(prsmCommand(args));
+    await page.keyboard.press('Enter');
+  };
+  /** last match of `re` in the visible tab's text (output, not the typed command) */
+  const visibleMatch = (re, timeout = 20000) =>
+    page
+      .waitForFunction(([sel, source]) => [...(document.querySelector(sel)?.textContent ?? '').matchAll(new RegExp(source, 'g'))].at(-1)?.[1] ?? null, [visiblePage, re.source], { timeout })
+      .then((h) => h.jsonValue())
+      .catch(() => null);
+  await runPrsm(['terminal', 'open', '--title', 'Agent server', serverCommand('agent', 60)]);
+  const agentId = await visibleMatch(/Opened terminal (term-[\w-]+)/);
+  const afterAgent = await tabState();
+  check(
+    !!agentId && afterAgent.count === beforeAgent.count + 1 && afterAgent.active === beforeAgent.active && afterAgent.attention === 1,
+    'prsm terminal open: new tab in the background with a dot: ' + JSON.stringify({ agentId, beforeAgent, afterAgent }),
+  );
+  await runPrsm(['terminal', 'wait', agentId ?? 'x', '--for', 'agent-2', '--timeout', '20']);
+  check(!!(await visibleMatch(/Matched: (agent-2)/)), 'prsm terminal wait: the server in the background tab is running');
+  await runPrsm(['terminal', 'read', agentId ?? 'x', '--lines', '5']);
+  check(!!(await visibleMatch(/\[term-[\w-]+ – (running): /)), 'prsm terminal read: output and state of the terminal');
+  const userTerminal = await page.evaluate(
+    (own) => [...document.querySelectorAll('.pane[data-view-id^="term-"]')].map((p) => p.getAttribute('data-view-id')).find((id) => id !== own),
+    callerId,
+  );
+  await runPrsm(['terminal', 'stop', userTerminal ?? 'x']);
+  check(!!(await visibleMatch(/(belongs to the user)/)), 'The user’s own terminals take no orders from agents');
+  const focusInCaller = () =>
+    page.evaluate(([sel, id]) => !!document.activeElement?.closest(`${sel} .pane[data-view-id="${id}"]`), [visiblePage, callerId]);
+  check(await focusInCaller(), 'The keyboard focus stays in the agent’s terminal');
+
+  // An HTML page beside the terminal: reloads when one of its files changes, saves choices and
+  // downloads next to itself without reloading, and gets them back after a reload.
+  mkdirSync(join(project, 'review'));
+  const reviewPage = (version) => `<!doctype html>
+<html><head><meta charset="utf-8"><title>Review</title><link rel="stylesheet" href="style.css"></head>
+<body><h1 id="title">${version}</h1><p id="boot"></p><p id="restored"></p><p id="accent"></p><p id="visits"></p>
+<button id="pick">Pick A</button> <button id="export">Export</button>
+<script>
+document.getElementById('boot').textContent = 'boot-' + Math.random().toString(36).slice(2);
+document.getElementById('accent').textContent = getComputedStyle(document.documentElement).getPropertyValue('--prsm-accent').trim();
+const visits = Number(localStorage.getItem('visits') || 0) + 1;
+localStorage.setItem('visits', String(visits));
+document.getElementById('visits').textContent = 'visits-' + visits;
+prsm.load('choices').then((c) => { document.getElementById('restored').textContent = 'restored-' + (c ? c.pick : 'none'); });
+document.getElementById('pick').onclick = () => prsm.save('choices', { pick: 'A' }).then(() => { document.getElementById('pick').textContent = 'saved'; });
+document.getElementById('export').onclick = () => {
+  const url = URL.createObjectURL(new Blob([JSON.stringify({ exported: true })], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'export.json';
+  a.click();
+  URL.revokeObjectURL(url);
+};
+</script></body></html>
+`;
+  write('review/page.html', reviewPage('Version 1'));
+  write('review/style.css', 'h1 { color: rgb(1, 2, 3); }\n');
+  await runPrsm(['open', 'review/page.html', '--right']);
+  const frame = page.frameLocator(`${visiblePage} .web-frame`);
+  const frameText = (id) => frame.locator(`#${id}`).textContent({ timeout: 10000 }).catch(() => null);
+  const waitFrameText = async (id, wanted, timeout = 10000) => {
+    for (const end = Date.now() + timeout; Date.now() < end; await page.waitForTimeout(100)) if ((await frameText(id)) === wanted) return true;
+    return false;
+  };
+  const shown = (await waitFrameText('title', 'Version 1', 15000)) && (await waitFrameText('restored', 'restored-none'));
+  const accent = await frameText('accent');
+  check(shown && /^#[0-9a-f]{6}$/i.test(accent ?? ''), 'prsm open: the page shows up beside the terminal, with PRSM’s colors: ' + accent);
+  check(await focusInCaller(), 'The page doesn’t take the keyboard focus');
+  const boot = await frameText('boot');
+  await frame.locator('#pick').click();
+  await waitFrameText('pick', 'saved');
+  const readJson = (file) => {
+    try {
+      return JSON.parse(readFileSync(join(project, 'review', file), 'utf8'));
+    } catch {
+      return null;
+    }
+  };
+  await frame.locator('#export').click();
+  let exported = null;
+  for (let i = 0; i < 50 && !exported; i++, await page.waitForTimeout(100)) exported = readJson('export.json');
+  write('review/notes.txt', 'not part of the page\n');
+  await page.waitForTimeout(800);
+  check(
+    readJson('choices.json')?.pick === 'A' && exported?.exported === true && (await frameText('boot')) === boot,
+    'prsm.save and a download land next to the page, without reloading it: ' + JSON.stringify({ choices: readJson('choices.json'), exported }),
+  );
+  write('review/style.css', 'h1 { color: rgb(4, 5, 6); }\n');
+  let color = '';
+  for (let i = 0; i < 50 && color !== 'rgb(4, 5, 6)'; i++, await page.waitForTimeout(100)) {
+    color = await frame.locator('#title').evaluate((e) => getComputedStyle(e).color, null, { timeout: 2000 }).catch(() => '');
+  }
+  check(
+    color === 'rgb(4, 5, 6)' && (await waitFrameText('restored', 'restored-A')) && (await frameText('visits')) === 'visits-2',
+    'A changed stylesheet reloads the page; prsm.load and localStorage bring the state back: ' + JSON.stringify({ color, visits: await frameText('visits') }),
+  );
+  write('review/page.html', reviewPage('Version 2'));
+  check(await waitFrameText('title', 'Version 2'), 'The changed page shows up by itself');
+  await page.screenshot({ path: join(outDir, '4-agent-view.png') });
+
+  // closes the server terminal it opened; then MCP: the same functions as tools
+  await page.click(`${visiblePage} .pane[data-view-id="${callerId}"] .terminal-pane`);
+  await runPrsm(['terminal', 'close', agentId ?? 'x']);
+  await page.waitForFunction((n) => document.querySelectorAll('.tab').length === n, beforeAgent.count, { timeout: 5000 }).catch(() => {});
+  check((await tabState()).count === beforeAgent.count, 'prsm terminal close closes the agent’s terminal');
+  await page.keyboard.type(`node "${mcpProbe.replace(/\\/g, '/')}"`);
+  await page.keyboard.press('Enter');
+  const mcp = await visibleMatch(/mcp-probe:(\d+:[\w-]+):end/);
+  check(mcp === '10:list-ok', 'MCP server: lists the tools and runs them: ' + mcp);
+  // the probe ends a moment after its output (Git Bash takes a while); still running, it would hold up closing PRSM
+  await waitPrompt(page, `${visiblePage} .pane.focused`);
 
   // Suche
   await page.keyboard.press(`${MOD}+Shift+P`);

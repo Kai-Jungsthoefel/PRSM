@@ -43,3 +43,14 @@ function global:prompt {
   $global:LASTEXITCODE = $code
   $s + ($p -join '') + (__ckOsc 'input' '')
 }
+# `prsm` for agents and people (src/main/cli.ts). A function, not prsm.cmd: passing quoted arguments
+# through a batch file mangles them, so the arguments go over as JSON in PRSM_ARGS.
+if ($env:PRSM_NODE -and $env:PRSM_CLI) {
+  function global:prsm {
+    $env:PRSM_ARGS = ConvertTo-Json -Compress -InputObject @($args | ForEach-Object { [string]$_ })
+    $env:ELECTRON_RUN_AS_NODE = '1'
+    try { & $env:PRSM_NODE $env:PRSM_CLI } finally {
+      Remove-Item Env:\PRSM_ARGS, Env:\ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
+    }
+  }
+}

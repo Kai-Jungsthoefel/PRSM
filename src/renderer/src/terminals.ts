@@ -100,6 +100,8 @@ export class TerminalSession {
   exited = false;
   /** the shell inside; known once it has started */
   shell: ShellKind = IS_WINDOWS ? 'pwsh' : 'bash';
+  /** ID of the terminal whose agent opened this one (`prsm terminal open`); only such terminals take orders from agents */
+  openedBy: string | undefined;
 
   private readonly fitAddon = new FitAddon();
   private opened = false;
@@ -118,6 +120,9 @@ export class TerminalSession {
   private startedCommand: string | undefined;
   /** Ctrl+C was pressed while the command ran */
   private interrupted = false;
+  /** line where the output of the running (or last) command starts; for agents waiting on it */
+  private commandMarker: IMarker | undefined;
+  private readonly outputListeners = new Set<() => void>();
 
   constructor(init: SessionInit) {
     this.id = init.id;
@@ -148,6 +153,7 @@ export class TerminalSession {
       return true;
     });
     this.term.onData((data) => this.handleInput(data));
+    this.term.onWriteParsed(() => this.outputListeners.forEach((l) => l()));
     this.term.onResize(({ cols, rows }) => {
       if (this.ptyStarted && !this.exited) api.ptyResize(this.id, cols, rows);
     });
@@ -215,15 +221,110 @@ export class TerminalSession {
       this.wantsFocus = false;
       this.term.focus();
     }
-    if (!this.ptyStarted) {
-      this.ptyStarted = true;
-      // Inhalt vom letzten Mal gibt die Shell selbst aus, mit einer Trennlinie darunter
-      const restore = this.restored && `${this.restored.text}\n──── Saved ${restoredLabel(this.restored.savedAt)} ────`;
-      this.restored = undefined;
-      void api.ptyCreate({ id: this.id, cwd: this.cwd, cols: this.term.cols, rows: this.term.rows, restore }).then((info) => {
-        if (info) this.shell = info.shell;
-      });
+    this.start();
+  }
+
+  /**
+   * Starts the shell; attach() does it once the terminal is shown. Terminals that agents open in the
+   * background start right away, with the size of `like` (xterm keeps working without a screen).
+   */
+  start(like?: { cols: number; rows: number }): void {
+    if (this.ptyStarted) return;
+    this.ptyStarted = true;
+    if (like && !this.opened) this.term.resize(Math.max(20, like.cols), Math.max(5, like.rows));
+    // Inhalt vom letzten Mal gibt die Shell selbst aus, mit einer Trennlinie darunter
+    const restore = this.restored && `${this.restored.text}\n──── Saved ${restoredLabel(this.restored.savedAt)} ────`;
+    this.restored = undefined;
+    void api.ptyCreate({ id: this.id, cwd: this.cwd, cols: this.term.cols, rows: this.term.rows, restore }).then((info) => {
+      if (info) this.shell = info.shell;
+    });
+  }
+
+  get size(): { cols: number; rows: number } {
+    return { cols: this.term.cols, rows: this.term.rows };
+  }
+
+  /** Is a command running or about to start? */
+  get busy(): boolean {
+    return !this.exited && (this.running || this.pending !== undefined);
+  }
+
+  /** The last `maxLines` lines as plain text, what is on the screen right now (also a full-screen program). */
+  readText(maxLines: number): string {
+    return this.linesFrom(0).slice(-maxLines).join('\n');
+  }
+
+  /** Output of the running or last command; before it starts, nothing. */
+  commandOutput(): string {
+    if (this.pending !== undefined) return '';
+    const marker = this.commandMarker;
+    const from = marker && !marker.isDisposed && marker.line >= 0 ? marker.line + 1 : 0;
+    // a server can write a lot: only the last part counts
+    return this.linesFrom(from).slice(-1000).join('\n');
+  }
+
+  /** Lines of the active buffer from row `from` on, wrapped rows joined, without trailing empty lines */
+  private linesFrom(from: number): string[] {
+    const buf = this.term.buffer.active;
+    const lines: string[] = [];
+    for (let y = Math.max(0, from); y < buf.length; y++) {
+      const line = buf.getLine(y);
+      if (!line) continue;
+      const text = line.translateToString(true);
+      if (line.isWrapped && lines.length) lines[lines.length - 1] += text;
+      else lines.push(text);
     }
+    while (lines.length && !lines[lines.length - 1]!.trim()) lines.pop();
+    return lines;
+  }
+
+  /**
+   * Waits until the output of the running command matches `pattern`, or without a pattern until the
+   * command has finished. Ends early when the command finishes or the terminal exits.
+   */
+  waitFor(pattern: RegExp | undefined, timeoutMs: number): Promise<{ matched: boolean; match?: string; timedOut: boolean }> {
+    return new Promise((resolve) => {
+      let queued = false;
+      const finish = (r: { matched: boolean; match?: string; timedOut: boolean }): void => {
+        this.outputListeners.delete(listener);
+        clearTimeout(timer);
+        clearInterval(poll);
+        resolve(r);
+      };
+      const check = (): void => {
+        queued = false;
+        if (pattern) {
+          const m = pattern.exec(this.commandOutput());
+          if (m) return finish({ matched: true, match: m[0], timedOut: false });
+        }
+        if (!this.busy) finish({ matched: false, timedOut: false });
+      };
+      // at most every 100 ms: a server can write many small pieces
+      const listener = (): void => {
+        if (queued) return;
+        queued = true;
+        setTimeout(check, 100);
+      };
+      this.outputListeners.add(listener);
+      // the end of a terminal writes nothing
+      const poll = setInterval(() => this.exited && check(), 500);
+      const timer = setTimeout(() => finish({ matched: false, timedOut: true }), timeoutMs);
+      check();
+    });
+  }
+
+  /** Types text, by default with Enter: at the prompt it runs as a command. */
+  sendText(text: string, enter: boolean): void {
+    if (this.exited) return;
+    if (enter && !this.running && this.pending === undefined) this.runNow(text);
+    else api.ptyWrite(this.id, text + (enter ? '\r' : ''));
+  }
+
+  /** Ctrl+C */
+  interrupt(): void {
+    if (this.exited) return;
+    if (this.running) this.interrupted = true;
+    api.ptyWrite(this.id, '\x03');
   }
 
   /** Inhalt als Text ohne Farben, höchstens die letzten `maxLines` Zeilen; für den nächsten Start. */
@@ -294,6 +395,8 @@ export class TerminalSession {
     }
     this.resizeObserver?.disconnect();
     this.inputMarker?.dispose();
+    this.commandMarker?.dispose();
+    this.outputListeners.clear();
     this.term.dispose();
     this.el.remove();
     sessions.delete(this.id);
@@ -374,6 +477,11 @@ export class TerminalSession {
 
   private markRunning(command: string): void {
     this.unstartedPrefill = undefined;
+    // the output of this command starts below the current line (once per command: the shell reports it again)
+    if (!this.running) {
+      this.commandMarker?.dispose();
+      this.commandMarker = this.term.registerMarker(0);
+    }
     this.running = true;
     this.runningCommand = command.split('\n')[0]!.trim();
     hooks.changed();

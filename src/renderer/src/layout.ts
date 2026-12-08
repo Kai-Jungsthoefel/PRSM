@@ -6,7 +6,9 @@ export type View =
   | { kind: 'terminal'; id: string }
   | { kind: 'file'; id: string; path: string }
   | { kind: 'diff'; id: string; source: DiffSource }
-  | { kind: 'history'; id: string; selected?: string };
+  | { kind: 'history'; id: string; selected?: string }
+  /** HTML file (absolute path) or local dev server (http://localhost:…), see components/WebView.tsx */
+  | { kind: 'web'; id: string; target: string; title?: string };
 
 export interface LeafNode {
   type: 'leaf';

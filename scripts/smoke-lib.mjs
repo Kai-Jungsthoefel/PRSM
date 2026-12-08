@@ -91,3 +91,12 @@ export function waitBelowRestored(page, selector, text, { index = 0, timeout = 2
 
 /** Path of a pasted image file in the terminal text */
 export const PASTED_IMAGE = /(?:[A-Za-z]:\\|\/)[^"\s]*?prsm-images[\w-]*[\\/]image-[\d_-]+\.png/;
+
+/**
+ * Command line that runs PRSM's own `prsm` with these arguments in the terminal's shell. Each
+ * argument in single quotes where needed: literal in PowerShell and in bash/zsh alike.
+ */
+export function prsmCommand(args) {
+  const quote = (a) => (/^[\w./:=-]+$/.test(a) ? a : `'${posix ? a.replace(/'/g, "'\\''") : a.replace(/'/g, "''")}'`);
+  return ['prsm', ...args].map((a, i) => (i ? quote(String(a)) : a)).join(' ');
+}

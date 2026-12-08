@@ -3,7 +3,7 @@ import type { DirEntry, GitStatus, Project } from '../../../shared/types';
 import { api } from '../api';
 import { dirName, joinPath, normalize, pathKey, relativeTo, SEP, toSlash, withSep } from '../paths';
 import { FILE_MANAGER } from '../platform';
-import { copyPrompt, notify, openDiff, openFile, openTerminal, showMenu, type Workspace } from '../store';
+import { copyPrompt, notify, openDiff, openFile, openTerminal, openWebView, showMenu, type Workspace } from '../store';
 import { FileIcon } from './FileIcon';
 import { statusLetter } from './GitParts';
 
@@ -131,6 +131,7 @@ function entryMenu(project: Project, entry: DirEntry, x: number, y: number): voi
       ? [{ label: 'Open terminal here', action: () => openTerminal(project.id, { cwd: entry.path }) }]
       : [
           { label: 'Open', action: () => openFile(project.id, entry.path) },
+          ...(/\.html?$/i.test(entry.name) ? [{ label: 'Open preview', action: () => openWebView(project.id, entry.path, { focus: true }) }] : []),
           { label: 'Open with default app', action: () => api.openWithDefaultApp(entry.path) },
           { label: 'Open terminal in folder', action: () => openTerminal(project.id, { cwd: dirName(entry.path) }) },
         ]),

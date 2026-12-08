@@ -126,6 +126,14 @@ export const IconRefresh = (p: P) => (
   </Svg>
 );
 
+export const IconGlobe = (p: P) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="10" />
+    <path d="M2 12h20" />
+    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+  </Svg>
+);
+
 export const IconPopOut = (p: P) => (
   <Svg {...p}>
     <path d="M15 3h6v6" />

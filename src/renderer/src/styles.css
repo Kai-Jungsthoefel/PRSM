@@ -1284,6 +1284,27 @@ a {
   color: var(--yellow);
 }
 
+.view-icon.web {
+  color: var(--purple);
+}
+
+/* an agent opened or changed something in this tab while it was in the background */
+.tab.attention::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg2);
+}
+
+.tab.attention .tab-title {
+  color: var(--text-strong);
+}
+
 .tab-count {
   flex: none;
   font-size: 10px;
@@ -1654,6 +1675,14 @@ body.resizing.column {
 
 .image-view img {
   max-width: 100%;
+}
+
+/* HTML page or local dev server (WebView.tsx); white like a browser page until the page sets its own background */
+.web-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #fff;
 }
 
 .code-view,

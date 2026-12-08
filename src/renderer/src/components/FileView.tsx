@@ -4,7 +4,7 @@ import { api } from '../api';
 import { commentsPrompt, countComments, insertComment, parseBlocks, removeRange } from '../markdown';
 import { dirName, joinPath, relativeTo, toFileUrl } from '../paths';
 import { FILE_MANAGER, isMod } from '../platform';
-import { copyPrompt, openDialog, openFile, showToast } from '../store';
+import { copyPrompt, openDialog, openFile, openWebView, showToast } from '../store';
 
 const IMAGE_RE = /\.(png|jpe?g|gif|svg|webp|ico|bmp)$/i;
 
@@ -18,6 +18,7 @@ export function FileView({ project, path }: Props) {
   const [reloadKey, setReloadKey] = useState(0);
   const isImage = IMAGE_RE.test(path);
   const isMarkdown = /\.(md|markdown)$/i.test(path);
+  const isHtml = /\.html?$/i.test(path);
   const rel = relativeTo(project.path, path);
 
   useEffect(() => {
@@ -85,9 +86,14 @@ export function FileView({ project, path }: Props) {
 
   if (isMarkdown) return <MarkdownView project={project} path={path} text={content.text} eol={content.eol} toolbar={toolbar} />;
 
+  const preview = isHtml && (
+    <button class="btn small" title="Show the page; it reloads when the file changes" onClick={() => openWebView(project.id, path, { focus: true })}>
+      Preview
+    </button>
+  );
   return (
     <div class="file-view">
-      {toolbar()}
+      {toolbar(preview)}
       <pre class="code-view">
         {content.text.split('\n').map((line, i) => (
           <div key={i} class="code-line">

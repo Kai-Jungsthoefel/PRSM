@@ -113,6 +113,17 @@ export interface PtyCreateOptions {
 
 export type ProjectPatch = Partial<Pick<Project, 'name' | 'color' | 'pinned'>>;
 
+/** Answer of the window to a request of the control server (src/main/control.ts) */
+export type ControlResponse = { ok: true; result: unknown } | { ok: false; error: string };
+
+/** Where PRSM's command line and skill are, for the setup prompt */
+export interface AgentSetup {
+  /** src/main/cli.ts, built */
+  cli: string;
+  /** resources/agent/skills/prsm */
+  skill: string;
+}
+
 /** Lokale Spracherkennung (Parakeet über whisper.node) */
 export interface SttStatus {
   /** das Modell liegt bereit */
@@ -204,6 +215,23 @@ export interface PrsmApi {
   setupShortcuts(): Promise<string>;
   /** Colors the window buttons (title bar) to match the active project; no effect on the Mac. */
   setTitleBarColor(background: string, symbols: string): void;
+
+  /** Requests of agents (`prsm`, MCP) through the control server; answer each with controlRespond. */
+  onControlRequest(cb: (id: number, method: string, params: Record<string, unknown>) => void): () => void;
+  controlRespond(id: number, response: ControlResponse): void;
+  agentSetup(): Promise<AgentSetup>;
+
+  /** Registers an HTML file for a web view and returns its prsm-view:// URL; webViewRelease gives it up. */
+  webViewOpen(path: string, projectPath: string, accent: string): Promise<string>;
+  webViewRelease(path: string): void;
+  /** Hosts of pages whose files changed: reload them */
+  onWebViewChanged(cb: (hosts: string[]) => void): () => void;
+  /** window.prsm.save of a page: origin of the page, its path, name without .json, JSON text */
+  webViewSave(origin: string, pathname: string, name: string, json: string): Promise<void>;
+  /** window.prsm.load of a page: JSON text or null */
+  webViewLoad(origin: string, pathname: string, name: string): Promise<string | null>;
+  /** A download of a page; lands next to it. Returns the path. */
+  webViewDownload(origin: string, pathname: string, filename: string, bytes: Uint8Array): Promise<string>;
 }
 
 export const PROJECT_COLORS: { name: string; value: string }[] = [

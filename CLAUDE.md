@@ -32,6 +32,9 @@ npm run typecheck  # nur die Typprüfung
   - `files.ts`: Dateibaum, Lesen und Schreiben, Dateibeobachter, eingefügte Bilder
   - `stt.ts` und `stt-worker.ts`: Spracheingabe mit Parakeet über `@fugood/whisper.node`. `stt.ts` lädt das Modell (feste Prüfsumme) und startet `stt-worker.ts` als eigenen `utilityProcess`: Vulkan, auf dem Mac Metal, sonst CPU; nach einem Vulkan-Absturz dauerhaft CPU. `PRSM_STT_VARIANT=default` erzwingt die CPU, `PRSM_STT_DIR` einen anderen Modellordner.
   - `git.ts`: Git-Aufrufe
+  - `control.ts`: Steuer-Server für Agenten in den Terminals: HTTP über eine Named Pipe (Windows) bzw. einen Unix-Socket in einem Ordner nur für den Nutzer, nie ein TCP-Port, dazu ein Token. Jedes Terminal bekommt `PRSM_IPC`, `PRSM_TOKEN`, `PRSM_TERMINAL` (seine ID), `PRSM_NODE`, `PRSM_CLI` und `resources/bin` vorn im PATH. Anfragen gehen als `control:request` an `renderer/src/control.ts`.
+  - `cli.ts`: der Befehl `prsm` für Agenten und mit `prsm mcp` dieselben Funktionen als MCP-Server (stdio, ohne SDK). Reines Node ohne Electron, gebaut nach `out/main/cli.js`. `resources/bin/prsm` (sh) und `prsm.cmd` starten es mit PRSMs Electron als Node, in PowerShell eine Funktion aus `prsm.ps1`, die die Argumente als JSON in `PRSM_ARGS` übergibt (über eine Batch-Datei gingen Anführungszeichen kaputt). Außerhalb von PRSM meldet der MCP-Server keine Tools.
+  - `views.ts`: HTML-Ansicht über `prsm-view://`: ein Host je Seite (aus dem Pfad, daher bleiben Origin und `localStorage`), Wurzel ist der Projektordner. Liest jede Anfrage frisch, beobachtet die Ordner der geladenen Dateien und meldet `view:changed`. Jede HTML-Seite bekommt zuerst `/__prsm__/bridge.js`: `prsm.save/load`, Downloads neben die Seite, PRSMs Kürzel, Scroll-Position, CSS-Variablen `--prsm-*`. Referer gibt es im eigenen Protokoll nicht, deshalb der Host je Seite.
 - `src/preload/index.ts`: die Brücke `window.prsm`
 - `src/shared/types.ts`: gemeinsame Typen, darunter `PrsmApi`
 - `src/renderer/src/`: Oberfläche mit Preact (nicht React)
@@ -43,7 +46,16 @@ npm run typecheck  # nur die Typprüfung
   - `layout.ts`: Kacheln eines Tabs als Baum
   - `session.ts`: Arbeitsstand für den nächsten Start sichern und wiederherstellen. Neue Felder in `Workspace` oder `Tab`, die einen Neustart überleben sollen, gehören hier mit hinein.
   - `markdown.ts`: Markdown in Blöcke zerlegen und `@ai`-Kommentare einfügen, zählen und entfernen
+  - `control.ts`: führt die Anfragen der Agenten aus. Der Aufrufer (`caller`) bestimmt das Projekt. Lesen dürfen Agenten jedes Terminal des Projekts; tippen, stoppen und schließen nur in Terminals, die ein Agent geöffnet hat (`openedBy`). Neue Tabs öffnen ohne Fokus mit Punkt (`Tab.attention`), siehe `placeView` in `store.ts`.
+  - `components/WebView.tsx`: die HTML-Ansicht (Kachelart `web`), ein Iframe mit `sandbox`, nimmt die Nachrichten des Brückenskripts entgegen
   - `components/`: die einzelnen Bereiche der Oberfläche
+- `resources/agent/skills/prsm/SKILL.md`: Skill für Agenten (Agent-Skills-Format). „Connect AI agents…“ im ⚙-Menü kopiert einen Prompt, mit dem sich der Agent MCP-Server und Skill selbst einrichtet.
+
+### Eine neue Agenten-Funktion
+
+1. den Handler in `src/renderer/src/control.ts`
+2. das Tool in `TOOLS` in `src/main/cli.ts` (MCP-Name, Beschreibung, Parameter, Textausgabe), die Befehlszeile in `toolFor` und `HELP`
+3. die Skill und die README
 
 ### Eine neue IPC-Funktion braucht vier Stellen
 
@@ -62,6 +74,7 @@ npm run typecheck  # nur die Typprüfung
 - Mit `PRSM_USER_DATA` öffnet PRSM sein Fenster im Hintergrund (außerhalb des Bildschirms, ohne Fokus und Taskleiste), damit Testläufe nicht über der Arbeit des Nutzers aufpoppen. `PRSM_TEST_SHOW=1` zeigt es zum Zuschauen.
 - `scripts/smoke-session.mjs` schließt die App und startet sie mit demselben Datenordner neu. Er prüft, ob der Arbeitsstand zurückkommt.
 - Neue Funktionen bekommen eine Prüfung im Rauchtest.
+- Der Rauchtest prüft auch die Agenten-Funktionen: Er tippt `prsm …` über `prsmCommand` (`smoke-lib.mjs`) ins Terminal, öffnet eine Seite und ändert ihre Dateien, und eine kleine Probe spricht den MCP-Server an.
 - Der Rauchtest benutzt die echte Zwischenablage. Nutze dafür `saveClipboard`, `restoreClipboard` und `copiedBy`, damit der Inhalt des Nutzers erhalten bleibt.
 
 ## Regeln und Fallstricke

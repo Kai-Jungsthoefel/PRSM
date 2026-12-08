@@ -15,6 +15,8 @@ export interface Tab {
   name?: string;
   root: LayoutNode;
   focusedViewId: string;
+  /** an agent opened or changed something here while the tab was in the background (dot in the tab) */
+  attention?: boolean;
 }
 
 export type PanelKind = 'commands' | 'files' | 'git';
@@ -289,6 +291,8 @@ export function activateProject(id: string): void {
     state.openOrder.push(id);
     openTerminal(id);
   }
+  const tab = activeTab(ws);
+  if (tab) tab.attention = false;
   void api.touchProject(id);
   document.title = `${project.name} – PRSM`;
   notify();
@@ -448,13 +452,115 @@ export function openHistory(projectId: string, selected?: string): void {
   notify();
 }
 
+// ---------------------------------------------------------------- Für Agenten (control.ts) und HTML-Ansichten
+
+/** tab: new tab next to the given view; right/below: split that view */
+export type Placement = 'tab' | 'right' | 'below';
+
+export interface PlaceOptions {
+  /** the view to place it next to, usually the agent's terminal */
+  besideId?: string;
+  placement?: Placement;
+  /** switch to it and take the keyboard focus; otherwise the user keeps working where they are */
+  focus?: boolean;
+}
+
+/** Is this tab on screen right now? */
+function tabVisible(ws: Workspace, tab: Tab): boolean {
+  return state.activeProjectId === ws.projectId && ws.activeTabId === tab.id;
+}
+
+/** Puts a new view beside `besideId` or into a new tab next to it; without focus the tab gets a dot. */
+function placeView(ws: Workspace, view: View, opts: PlaceOptions): Placement {
+  const found = opts.besideId ? findView(ws, (v) => v.id === opts.besideId) : undefined;
+  // splitting moves the panes into a new container, and a terminal in it loses the keyboard focus: the user may be typing there
+  const typingIn = (document.activeElement?.closest('.pane') as HTMLElement | null)?.dataset.viewId;
+  const placement = found ? (opts.placement ?? 'tab') : 'tab';
+  let tab: Tab;
+  if (placement !== 'tab' && found) {
+    tab = found.tab;
+    tab.root = insertBeside(tab.root, found.view.id, leaf(view), placement === 'right' ? 'right' : 'bottom');
+    if (opts.focus) tab.focusedViewId = view.id;
+  } else {
+    tab = { id: newId('tab'), root: leaf(view), focusedViewId: view.id };
+    const index = found ? ws.tabs.indexOf(found.tab) + 1 : ws.tabs.length;
+    ws.tabs.splice(index, 0, tab);
+    if (!ws.activeTabId) ws.activeTabId = tab.id;
+  }
+  if (opts.focus) {
+    ws.activeTabId = tab.id;
+    tab.attention = false;
+    if (state.activeProjectId !== ws.projectId) activateProject(ws.projectId);
+    focusActive();
+  } else {
+    if (!tabVisible(ws, tab)) tab.attention = true;
+    // after the new layout is rendered (TerminalSession.focus waits for the pane if needed)
+    if (typingIn) requestAnimationFrame(() => getSession(typingIn)?.focus());
+  }
+  notify();
+  return placement;
+}
+
+/** Terminal for an agent: starts right away, also in the background, and takes orders from agents. */
+export function openAgentTerminal(
+  projectId: string,
+  opts: PlaceOptions & { cwd?: string; command?: string; title?: string; openedBy: string },
+): { session: TerminalSession; placement: Placement } | undefined {
+  const project = projectById(projectId);
+  const ws = workspaceOf(projectId);
+  if (!project || !ws) return undefined;
+  const session = newSession(project, opts);
+  session.openedBy = opts.openedBy;
+  const placement = placeView(ws, { kind: 'terminal', id: session.id }, opts);
+  // a visible pane starts it when it is shown; in the background it starts now, as large as the agent's terminal
+  session.start(getSession(opts.openedBy)?.size);
+  return { session, placement };
+}
+
+const sameTarget = (a: string, b: string): boolean => (/^https?:/i.test(a) ? a === b : pathKey(a) === pathKey(b));
+
+/** Shows an HTML file or a local URL in a web view; if it is open already, that one. */
+export function openWebView(projectId: string, target: string, opts: PlaceOptions & { title?: string } = {}): { id: string; reused: boolean } | undefined {
+  const ws = workspaceOf(projectId);
+  if (!ws) return undefined;
+  const found = findView(ws, (v) => v.kind === 'web' && sameTarget(v.target, target));
+  if (found) {
+    if (opts.title && found.view.kind === 'web') found.view.title = opts.title;
+    if (opts.focus) {
+      if (state.activeProjectId !== projectId) activateProject(projectId);
+      focusView(projectId, found.tab.id, found.view.id);
+    } else if (!tabVisible(ws, found.tab)) found.tab.attention = true;
+    notify();
+    return { id: found.view.id, reused: true };
+  }
+  const view: View = { kind: 'web', id: newId('web'), target, title: opts.title || undefined };
+  placeView(ws, view, opts);
+  return { id: view.id, reused: false };
+}
+
+/** Something changed in a view (a page reloaded): if its tab is in the background, it gets a dot. */
+export function markAttention(projectId: string, viewId: string): void {
+  const ws = workspaceOf(projectId);
+  const found = ws && findView(ws, (v) => v.id === viewId);
+  if (!ws || !found || found.tab.attention || tabVisible(ws, found.tab)) return;
+  found.tab.attention = true;
+  notify();
+}
+
+/** All views of a project, for agents */
+export function projectViews(projectId: string): View[] {
+  return workspaceOf(projectId)?.tabs.flatMap((t) => viewsOf(t.root)) ?? [];
+}
+
 function fixFocus(tab: Tab | undefined): void {
   if (tab && !findLeaf(tab.root, tab.focusedViewId)) tab.focusedViewId = viewsOf(tab.root)[0]?.id ?? '';
 }
 
 export function activateTab(projectId: string, tabId: string): void {
   const ws = workspaceOf(projectId);
-  if (!ws || !ws.tabs.some((t) => t.id === tabId)) return;
+  const tab = ws?.tabs.find((t) => t.id === tabId);
+  if (!ws || !tab) return;
+  tab.attention = false;
   if (ws.activeTabId === tabId) return focusActive();
   ws.activeTabId = tabId;
   notify();
@@ -466,7 +572,8 @@ export function focusView(projectId: string, tabId: string, viewId: string, move
   const ws = workspaceOf(projectId);
   const tab = ws?.tabs.find((t) => t.id === tabId);
   if (!ws || !tab || !findLeaf(tab.root, viewId)) return;
-  const changed = tab.focusedViewId !== viewId || ws.activeTabId !== tabId;
+  const changed = tab.focusedViewId !== viewId || ws.activeTabId !== tabId || !!tab.attention;
+  tab.attention = false;
   tab.focusedViewId = viewId;
   ws.activeTabId = tabId;
   if (changed) notify();
@@ -657,6 +764,18 @@ export function viewTitle(view: View): string {
       return view.source.type === 'file' ? `Δ ${baseName(view.source.file)}` : `Commit ${view.source.hash.slice(0, 7)}`;
     case 'history':
       return 'Git history';
+    case 'web':
+      return view.title || webTargetName(view.target);
+  }
+}
+
+/** File name of a page, or host:port of a dev server */
+export function webTargetName(target: string): string {
+  if (!/^https?:/i.test(target)) return baseName(target);
+  try {
+    return new URL(target).host;
+  } catch {
+    return target;
   }
 }
 

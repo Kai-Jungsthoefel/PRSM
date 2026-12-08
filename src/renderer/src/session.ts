@@ -165,6 +165,8 @@ function isView(v: unknown): v is View {
       return true;
     case 'file':
       return typeof view.path === 'string';
+    case 'web':
+      return typeof view.target === 'string' && (view.title === undefined || typeof view.title === 'string');
     case 'diff':
       return !!view.source && typeof view.source === 'object';
     default:

@@ -17,6 +17,7 @@ const work = mkdtempSync(join(tmpdir(), 'prsm-session-'));
 const project = join(work, 'Weitermachen');
 mkdirSync(join(project, 'unterordner'), { recursive: true });
 writeFileSync(join(project, 'notizen.md'), '# Notizen\n');
+writeFileSync(join(project, 'seite.html'), '<!doctype html><html><head><meta charset="utf-8"></head><body><h1>Seite von gestern</h1></body></html>\n');
 const userData = join(work, 'userdata');
 const sessionFile = join(userData, 'prsm-session.json');
 
@@ -91,6 +92,10 @@ const paneText = (page, index) => page.locator(`${visiblePage} .pane`).nth(index
     await page.click('.rail-btn:has-text("Files")');
     await page.click('.tree-row:has-text("notizen.md")');
     await page.waitForSelector('.markdown h1', { timeout: 5000 });
+    // an HTML page as a preview (right-click in the file tree)
+    await page.click('.tree-row:has-text("seite.html")', { button: 'right' });
+    await page.click('.menu-item:has-text("Open preview")');
+    await page.frameLocator(`${visiblePage} .web-frame`).locator('h1:has-text("Seite von gestern")').waitFor({ timeout: 10000 });
     await page.locator('.tab').first().click();
     await page.waitForTimeout(1500); // laufendes Sichern abwarten
 
@@ -110,7 +115,7 @@ const paneText = (page, index) => page.locator(`${visiblePage} .pane`).nth(index
 
     const saved = JSON.parse(readFileSync(sessionFile, 'utf8'));
     const terminals = Object.values(saved.terminals);
-    check(!!saved.savedAt && saved.workspaces.length === 1 && saved.workspaces[0].tabs.length === 2, 'Arbeitsstand gesichert (1 Projekt, 2 Tabs)');
+    check(!!saved.savedAt && saved.workspaces.length === 1 && saved.workspaces[0].tabs.length === 3, 'Arbeitsstand gesichert (1 Projekt, 3 Tabs)');
     check(terminals.some((t) => t.text?.includes('gestern-42') && t.cwd.endsWith('unterordner')), 'Terminal-Inhalt und Ordner gesichert');
     check(terminals.some((t) => t.command === RUNNING), 'Laufender Befehl gesichert');
   } catch (e) {
@@ -126,7 +131,7 @@ if (!failed) {
   const { app, page, errors, quit } = await launch([]);
   try {
     const tabs = await page.locator('.tab .tab-title').allTextContents();
-    check(tabs.length === 2 && tabs[0] === 'Arbeit', 'Tabs wiederhergestellt: ' + JSON.stringify(tabs));
+    check(tabs.length === 3 && tabs[0] === 'Arbeit' && tabs[2] === 'seite.html', 'Tabs wiederhergestellt: ' + JSON.stringify(tabs));
     check((await page.locator('.tab.active .tab-title').textContent()) === 'Arbeit', 'Aktiver Tab wiederhergestellt');
     check((await page.locator(`${visiblePage} .pane`).count()) === 2, 'Kacheln wiederhergestellt');
 
@@ -157,6 +162,16 @@ if (!failed) {
     await page.locator('.tab').nth(1).click();
     await page.waitForSelector(`${visiblePage} .markdown h1`, { timeout: 5000 });
     check(true, 'Datei-Tab wiederhergestellt');
+    await page.locator('.tab').nth(2).click();
+    const restoredPage = await page
+      .frameLocator(`${visiblePage} .web-frame`)
+      .locator('h1:has-text("Seite von gestern")')
+      .waitFor({ timeout: 10000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(restoredPage, 'HTML preview restored');
     check(errors.length === 0, 'Tag 2 ohne Fehler in der Konsole' + (errors.length ? ': ' + errors.join(' | ') : ''));
 
     check(await closeConfirmed(app, page, quit), 'PRSM beendet sich auch an Tag 2');

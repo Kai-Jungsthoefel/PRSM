@@ -6,6 +6,7 @@ import {
   activateProject,
   addProjectFromPicker,
   closeProject,
+  copyPrompt,
   openDialog,
   removeProject,
   showMenu,
@@ -89,9 +90,29 @@ function shortcutList(): string {
   ].join('\n');
 }
 
+/**
+ * Prompt that has an agent connect itself to PRSM: MCP server and skill. Every agent knows best
+ * how to set itself up (claude mcp add, codex mcp add, opencode.json …), so PRSM doesn't write their configuration.
+ */
+async function copyAgentSetup(): Promise<void> {
+  const { cli, skill } = await api.agentSetup();
+  copyPrompt(
+    [
+      'Please connect yourself to PRSM, the terminal app you are running in, so that you can open terminals (e.g. for dev servers) and show me HTML pages in PRSM tabs. Set it up for my user account, not only for this project:',
+      '',
+      `1. Register an MCP server named "prsm" (stdio) with the command \`node\` and the arguments ${JSON.stringify([cli, 'mcp'])}. Outside of PRSM it offers no tools.`,
+      `2. Install the skill in ${skill} into your skills folder for my user, as a link if you can (so it stays up to date), otherwise as a copy.`,
+      '',
+      "If you support neither MCP servers nor skills: inside PRSM's terminals the command `prsm` does the same (see `prsm help`); add a short note about it to your global instructions instead.",
+      'Afterwards tell me what you changed and whether I need to restart you.',
+    ].join('\n'),
+  );
+}
+
 function settingsMenu(x: number, y: number): void {
   showMenu(x, y, [
     ...systemItems(),
+    { label: 'Connect AI agents…', hint: 'copies a setup prompt', action: () => void copyAgentSetup() },
     isSttInstalled()
       ? {
           label: 'Voice input is set up',

@@ -1,0 +1,8 @@
+#!/bin/sh
+# PRSM's command line for agents (src/main/cli.ts, built to out/main/cli.js).
+# In PRSM's terminals PRSM_NODE is PRSM's own Electron, which runs as Node here; elsewhere node.
+cli="$(dirname "$0")/../../out/main/cli.js"
+if [ -n "$PRSM_NODE" ]; then
+  ELECTRON_RUN_AS_NODE=1 exec "$PRSM_NODE" "$cli" "$@"
+fi
+exec node "$cli" "$@"

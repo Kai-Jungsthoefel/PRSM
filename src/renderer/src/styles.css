@@ -1288,21 +1288,39 @@ a {
   color: var(--purple);
 }
 
-/* an agent opened or changed something in this tab while it was in the background */
-.tab.attention::before {
-  content: '';
-  position: absolute;
-  top: 6px;
-  left: 5px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 2px var(--bg2);
-}
-
+/* an agent opened or changed something in this tab while it was in the background: a dot in place
+   of ✕, like an unsaved file in an editor; hovering the tab brings ✕ back */
 .tab.attention .tab-title {
   color: var(--text-strong);
+}
+
+.tab.attention .tab-close {
+  visibility: visible;
+  position: relative;
+}
+
+.tab.attention .tab-close .icon {
+  visibility: hidden;
+}
+
+.tab.attention .tab-close::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.tab.attention:hover .tab-close .icon {
+  visibility: visible;
+}
+
+.tab.attention:hover .tab-close::after {
+  display: none;
 }
 
 .tab-count {

@@ -640,6 +640,21 @@ document.getElementById('export').onclick = () => {
   );
   write('review/page.html', reviewPage('Version 2'));
   check(await waitFrameText('title', 'Version 2'), 'The changed page shows up by itself');
+  // Videos and other media load in pieces: the view answers Range requests with 206
+  write('review/clip.bin', '0123456789abcdef');
+  const ranged = await frame
+    .locator('body')
+    .evaluate(async () => {
+      const part = await fetch('clip.bin', { headers: { Range: 'bytes=4-9' } });
+      const tail = await fetch('clip.bin', { headers: { Range: 'bytes=-3' } });
+      const whole = await fetch('clip.bin');
+      return [part.status, part.headers.get('content-range'), await part.text(), tail.status, await tail.text(), whole.status, whole.headers.get('accept-ranges'), await whole.text()];
+    }, null, { timeout: 10000 })
+    .catch((e) => String(e));
+  check(
+    JSON.stringify(ranged) === JSON.stringify([206, 'bytes 4-9/16', '456789', 206, 'def', 200, 'bytes', '0123456789abcdef']),
+    'The view answers Range requests, so videos stream and seek: ' + JSON.stringify(ranged),
+  );
   await page.screenshot({ path: join(outDir, '4-agent-view.png') });
 
   // Agents check what they built: a screenshot rendered out of sight, with the problems while loading,

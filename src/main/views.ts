@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { existsSync, watch, type FSWatcher } from 'node:fs';
+import { createReadStream, existsSync, watch, type FSWatcher } from 'node:fs';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
+import { Readable } from 'node:stream';
 import { BrowserWindow, type WebContents } from 'electron';
 import type { ViewProblem } from '../shared/types';
 
@@ -13,7 +14,8 @@ import type { ViewProblem } from '../shared/types';
  * page's own folder. Because the key stays the same for the same page, so does its origin, and with
  * it localStorage across restarts.
  *
- * - Files are read fresh for every request and never kept open: an agent can rewrite them at any time.
+ * - Files are read fresh for every request: an agent can rewrite them at any time. HTML is read whole,
+ *   everything else is streamed and honors Range requests (video and audio load in pieces and seek).
  * - Live update: PRSM remembers which files a page loaded and watches their folders. If one of them
  *   changes, the window reloads the page ("view:changed" with the hosts). Other files in the same
  *   folder, such as the JSON a page saves, don't reload it.
@@ -187,17 +189,39 @@ export class ViewServer {
       // gibt es nicht: dann unten 404, aber trotzdem beobachten, falls der Agent sie gleich anlegt
     }
     this.track(host, path);
-    let body: Buffer;
-    try {
-      body = await readFile(path);
-    } catch {
+    const notFound = (): Response => {
       const rel = relative(host.root, path).split(sep).join('/');
       this.addProblem(`${SCHEME}://${host.key}`, { level: 'error', message: `Not found: ${rel}`, source: rel });
       return text(404, `Not found: ${rel}`);
-    }
+    };
     const ext = extname(path).toLowerCase();
-    if (ext === '.html' || ext === '.htm') return new Response(injectBridge(body.toString('utf8')), { headers: headers(ext) });
-    return new Response(new Uint8Array(body), { headers: headers(ext) });
+    if (ext === '.html' || ext === '.htm') {
+      try {
+        return new Response(injectBridge(await readFile(path, 'utf8')), { headers: headers(ext) });
+      } catch {
+        return notFound();
+      }
+    }
+    // Everything else is streamed and answers Range requests: <video> and <audio> load in pieces and seek;
+    // reading whole files per request made several videos on one page stutter.
+    let size: number;
+    try {
+      const info = await stat(path);
+      if (!info.isFile()) return notFound();
+      size = info.size;
+    } catch {
+      return notFound();
+    }
+    const range = parseRange(request.headers.get('range'), size);
+    const head = { ...headers(ext), 'accept-ranges': 'bytes' };
+    if (range === 'unsatisfiable') return new Response(null, { status: 416, headers: { ...head, 'content-range': `bytes */${size}` } });
+    const { start, end } = range ?? { start: 0, end: size - 1 };
+    const length = Math.max(0, end - start + 1);
+    const body = length > 0 ? (Readable.toWeb(createReadStream(path, { start, end })) as ReadableStream<Uint8Array>) : null;
+    return new Response(body, {
+      status: range ? 206 : 200,
+      headers: { ...head, 'content-length': String(length), ...(range ? { 'content-range': `bytes ${start}-${end}/${size}` } : {}) },
+    });
   }
 
   /** Saves `json` as <name>.json next to the page (window.prsm.save). */
@@ -402,6 +426,25 @@ function jsonName(name: string): string {
 
 function headers(ext: string): Record<string, string> {
   return { 'content-type': MIME[ext] ?? 'application/octet-stream', 'cache-control': 'no-store' };
+}
+
+/** A single byte range ("bytes=a-b", "bytes=a-", "bytes=-n"); null means the whole file. Multiple ranges get the whole file. */
+export function parseRange(header: string | null, size: number): { start: number; end: number } | 'unsatisfiable' | null {
+  const m = header ? /^bytes=(\d*)-(\d*)$/.exec(header.trim()) : null;
+  if (!m || (m[1] === '' && m[2] === '')) return null;
+  let start: number;
+  let end: number;
+  if (m[1] === '') {
+    const suffix = Number(m[2]);
+    if (suffix === 0) return 'unsatisfiable';
+    start = Math.max(0, size - suffix);
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
+  }
+  if (start >= size || start > end) return 'unsatisfiable';
+  return { start, end };
 }
 
 function text(status: number, body: string): Response {

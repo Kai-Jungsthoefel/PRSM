@@ -158,7 +158,8 @@ function speakToWav(file) {
 /** Holds right Ctrl (or right ⌥) while the sentence plays and measures the time from release to text. */
 async function dictate(page, holdMs, read) {
   await page.keyboard.down(HOLD);
-  await page.waitForSelector('.dictation.recording', { timeout: 3000 });
+  // appears once the microphone is open
+  await page.waitForSelector('.dictation.recording', { timeout: 10000 });
   await page.waitForTimeout(holdMs);
   await page.keyboard.up(HOLD);
   const released = Date.now();
@@ -184,6 +185,23 @@ if (!sttReady) {
     // beginnt mitten im Satz. Doppelt so lang halten, dann ist der Satz sicher einmal ganz drin.
     const holdMs = Math.round(seconds * 2000) + 400;
     try {
+      // 0) a microphone that takes long to open: PRSM says so instead of pretending to record
+      await page.evaluate(() => {
+        const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        navigator.mediaDevices.getUserMedia = async (c) => {
+          await new Promise((r) => setTimeout(r, 2000));
+          return open(c);
+        };
+      });
+      await page.keyboard.down(HOLD);
+      const starting = await page.waitForSelector('.dictation.starting', { timeout: 1500 }).then(() => true, () => false);
+      check(starting && (await page.locator('.dictation.recording').count()) === 0, 'A slow microphone: “Starting the microphone …” instead of “Recording”');
+      mkdirSync(join(root, 'out', 'smoke'), { recursive: true });
+      await page.screenshot({ path: join(root, 'out', 'smoke', 'stt-starting.png') });
+      await page.keyboard.up(HOLD);
+      const hint = await page.waitForSelector('.toast', { timeout: 2000 }).then((t) => t.textContent(), () => '');
+      check(/still starting/.test(hint ?? ''), 'Released too early: a hint says why nothing was recorded: ' + JSON.stringify(hint));
+
       // 1) ins Terminal, über die Taste; das erste Mal lädt eventuell noch das Modell
       const first = await dictate(page, holdMs, () => terminalTextWithHit(page));
       check(
@@ -210,7 +228,9 @@ if (!sttReady) {
         return marks.map((m) => [m.name.slice(4), Math.round(m.startTime - start)]);
       });
       const inserted = steps.find(([name]) => name === 'eingefuegt')?.[1] ?? Infinity;
-      check(inserted < 1500, `Schnell genug: Text ${inserted} ms nach dem Loslassen im Terminal (${steps.map(([n, t]) => `${n} ${t}`).join(', ')})`);
+      // without a usable graphics card the recognition alone takes about 1.5 s
+      const limit = backend === 'CPU' ? 3000 : 1500;
+      check(inserted < limit, `Schnell genug (${backend}, unter ${limit} ms): Text ${inserted} ms nach dem Loslassen im Terminal (${steps.map(([n, t]) => `${n} ${t}`).join(', ')})`);
       await clearTerminal(page);
 
       // 3) in ein Eingabefeld: Tab umbenennen
@@ -230,6 +250,26 @@ if (!sttReady) {
       const buttonText = await terminalTextWithHit(page);
       check(hits(buttonText) > 0, 'Mikrofon-Knopf: klicken, sprechen, klicken' + (hits(buttonText) > 0 ? '' : ': ' + JSON.stringify(buttonText.trim().slice(-200))));
       await page.keyboard.press('Escape');
+
+      // 5) pressed again while the last dictation is still being recognized: the next one follows by itself
+      await clearTerminal(page);
+      await page.keyboard.down(HOLD);
+      await page.waitForSelector('.dictation.recording', { timeout: 3000 });
+      await page.waitForTimeout(holdMs);
+      await page.keyboard.up(HOLD);
+      await page.waitForSelector('.dictation.busy', { timeout: 1000 });
+      await page.keyboard.down(HOLD);
+      const followed = await page.waitForSelector('.dictation.recording', { timeout: 10000 }).then(() => true, () => false);
+      check(followed, 'Pressing the key again during recognition starts the next dictation');
+      if (followed) await page.waitForTimeout(holdMs);
+      await page.keyboard.up(HOLD);
+      await page.waitForSelector('.dictation', { state: 'detached', timeout: 60000 });
+      await page
+        .waitForFunction((sel) => ((document.querySelector(`${sel} .xterm-rows`)?.textContent ?? '').replace(/\s+/g, '').match(/anmeldung/gi) ?? []).length >= 2, visiblePage, { timeout: 5000 })
+        .catch(() => {});
+      const both = await terminalText(page);
+      check(hits(both) >= 2, 'Both dictations arrive' + (hits(both) >= 2 ? '' : ': ' + JSON.stringify(both.trim().slice(-300))));
+      await clearTerminal(page);
 
       check(errors.length === 0, 'Keine Fehler in der Konsole' + (errors.length ? ': ' + errors.join(' | ') : ''));
     } catch (e) {

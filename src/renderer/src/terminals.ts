@@ -157,6 +157,16 @@ export class TerminalSession {
       allowProposedApi: true,
       // Windows only: xterm then compensates for how ConPTY wraps and redraws
       windowsPty: IS_WINDOWS ? { backend: 'conpty' } : undefined,
+      // Links a program marks as such (OSC 8, e.g. Claude Code). Without a handler xterm asks “Do you want
+      // to navigate …?” and then opens an empty window, which PRSM blocks. The text of such a link can be
+      // anything, so hovering shows where it leads.
+      linkHandler: {
+        activate: (_e, uri) => api.openExternal(uri),
+        hover: (_e, uri) => {
+          this.el.title = uri;
+        },
+        leave: () => this.el.removeAttribute('title'),
+      },
       theme: THEME,
     });
     this.term.loadAddon(this.fitAddon);

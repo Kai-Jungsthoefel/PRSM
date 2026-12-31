@@ -14,8 +14,9 @@ function formatSeconds(s: number): string {
 /** 🎤 in der Tableiste: klicken startet, noch einmal klicken fügt ein. */
 export function MicButton() {
   const d = useDictation();
-  const recording = d.phase === 'recording';
-  const busy = d.phase === 'transcribing' || d.phase === 'setup';
+  const starting = d.phase === 'recording' && !d.live;
+  const recording = d.phase === 'recording' && d.live;
+  const busy = starting || d.phase === 'transcribing' || d.phase === 'setup';
   return (
     <button
       // nimmt dem Terminal den Fokus nicht weg
@@ -60,6 +61,15 @@ export function DictationIndicator() {
     );
   }
   if (d.phase !== 'recording') return null;
+  if (!d.live) {
+    return (
+      <div class="dictation starting">
+        <span class="dictation-spinner" />
+        <span class="dictation-text">Starting the microphone …</span>
+        <span class="dictation-meta">wait a moment before you speak</span>
+      </div>
+    );
+  }
   return (
     <div class="dictation recording">
       <span class="dictation-dot" />

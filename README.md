@@ -23,7 +23,7 @@ PRSM is an Electron app for Windows, macOS and Linux. On the Mac, all shortcuts 
   - It runs on the graphics card if there is one: on Windows and Linux via Vulkan (NVIDIA, AMD, Intel), on the Mac via Metal. Otherwise it runs on the CPU; a sentence then takes about a second instead of a tenth of a second. If it crashes with Vulkan, PRSM switches to the CPU for good. ⚙ shows what it runs on.
   - The first time, PRSM offers to download the model (about 670 MB, verified against a fixed checksum) to `%LOCALAPPDATA%\prsm\stt`, on the Mac `~/Library/Application Support/prsm/stt`, on Linux `~/.local/share/prsm/stt`. You can also start the setup via ⚙ → “Set up voice input…”.
   - Ctrl+C and other shortcuts with the right Ctrl key keep working: recording only starts once the key has been held alone for a moment.
-  - The microphone is only open while recording and for 15 seconds afterwards, so a second dictation starts instantly. PRSM preloads the model shortly after start and releases it after 30 minutes without dictation.
+  - The microphone is only open while recording and for 15 seconds afterwards, so a second dictation starts instantly. If it takes a moment to open, PRSM shows “Starting the microphone …”: speak once “Recording” appears. PRSM preloads the model shortly after start and releases it after 30 minutes without dictation.
 - **Panes**: A tab can show several terminals, files or the Git history side by side or stacked.
   - Ctrl+Shift+D splits to the right, Ctrl+Shift+U splits down. The buttons on the right of the tab bar do the same.
   - Drag a tab onto a pane to dock it left, right, top or bottom. Hovering over another tab while dragging opens it.

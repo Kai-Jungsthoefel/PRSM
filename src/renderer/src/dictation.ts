@@ -32,6 +32,8 @@ type Target = { kind: 'field'; el: HTMLInputElement | HTMLTextAreaElement } | { 
 export interface DictationState {
   phase: DictationPhase;
   via: 'key' | 'button';
+  /** the microphone delivers sound; opening it can take a moment, and until then nothing is recorded */
+  live: boolean;
   /** Pegel (RMS) für die Anzeige */
   level: number;
   seconds: number;
@@ -40,7 +42,7 @@ export interface DictationState {
   setup: SttProgress | null;
 }
 
-export const dictation: DictationState = { phase: 'idle', via: 'key', level: 0, seconds: 0, targetLabel: '', setup: null };
+export const dictation: DictationState = { phase: 'idle', via: 'key', live: false, level: 0, seconds: 0, targetLabel: '', setup: null };
 
 /** null = noch nicht gefragt */
 let installed: boolean | null = null;
@@ -48,6 +50,10 @@ let target: Target | null = null;
 let armTimer: ReturnType<typeof setTimeout> | undefined;
 /** wird bei jedem Start und Abbruch hochgezählt, damit verspätete Rückmeldungen ins Leere laufen */
 let runId = 0;
+/** the key was pressed again while the last dictation was still being recognized: the next one follows at once */
+let again = false;
+/** finish() has taken the recording: samples from now on belong to the next dictation */
+let taken = false;
 
 // ---------------------------------------------------------------- Anzeige
 
@@ -106,8 +112,14 @@ let chunks: Float32Array[] = [];
 let capturedFrames = 0;
 let flushWaiter: (() => void) | null = null;
 
+/** Unplugged or stopped by the system (e.g. after standby)? Such a microphone stays silent for good. */
+function isUsable(m: Mic): boolean {
+  return m.ctx.state === 'running' && m.stream.getAudioTracks().every((t) => t.readyState === 'live');
+}
+
 function openMic(): Promise<Mic> {
-  if (mic) return Promise.resolve(mic);
+  if (mic && isUsable(mic)) return Promise.resolve(mic);
+  if (mic) releaseMic(mic);
   micOpening ??= (async () => {
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -150,6 +162,8 @@ function onSamples(data: Float32Array | string, rate: number): void {
   if (typeof data === 'string' || !capturing) return;
   chunks.push(data);
   capturedFrames += data.length;
+  // while the device starts up, the audio thread already delivers blocks of pure zeros
+  if (!dictation.live) dictation.live = capturedFrames >= rate || data.some((v) => v !== 0);
   let sum = 0;
   for (let i = 0; i < data.length; i++) sum += data[i]! * data[i]!;
   dictation.level = dictation.level * 0.5 + Math.sqrt(sum / Math.max(1, data.length)) * 0.5;
@@ -177,9 +191,13 @@ function scheduleClose(): void {
 function closeMic(): void {
   if (!mic) return;
   if (dictation.phase !== 'idle' && dictation.phase !== 'setup') return scheduleClose();
-  for (const t of mic.stream.getTracks()) t.stop();
-  void mic.ctx.close();
-  mic = null;
+  releaseMic(mic);
+}
+
+function releaseMic(m: Mic): void {
+  for (const t of m.stream.getTracks()) t.stop();
+  void m.ctx.close();
+  if (mic === m) mic = null;
 }
 
 function micError(err: unknown): string {
@@ -278,9 +296,11 @@ function insert(t: Target | null, text: string): void {
 function reset(): void {
   clearTimeout(armTimer);
   capturing = false;
+  again = false;
   chunks = [];
   target = null;
   dictation.phase = 'idle';
+  dictation.live = false;
   dictation.level = 0;
   dictation.seconds = 0;
   emit();
@@ -346,8 +366,15 @@ function mark(step: string): void {
 
 async function finish(): Promise<void> {
   if (dictation.phase !== 'recording') return;
+  if (!dictation.live) {
+    // nothing was recorded; the microphone stays open for a moment, so the next try starts at once
+    cancel();
+    showToast('The microphone was still starting. Speak as soon as “Recording” appears.');
+    return;
+  }
   const run = runId;
   const t = target;
+  taken = false;
   dictation.phase = 'transcribing';
   dictation.level = 0;
   emit();
@@ -358,10 +385,11 @@ async function finish(): Promise<void> {
     mark('nachlauf');
     const m = mic ?? (micOpening ? await micOpening.catch(() => null) : null);
     if (m) await flushMic(m);
-    capturing = false;
     if (run !== runId) return;
     const audio = resample(concat(chunks), m?.ctx.sampleRate ?? RATE, RATE);
-    chunks = [];
+    dropSamples();
+    taken = true;
+    capturing = again;
     if (!hasSpeech(audio)) {
       showToast('Heard nothing. Is the right microphone selected?');
       return;
@@ -378,8 +406,39 @@ async function finish(): Promise<void> {
   } catch (err) {
     showToast('Voice input: ' + errorText(err));
   } finally {
-    if (run === runId) reset();
+    if (run === runId) next();
   }
+}
+
+/** Ends the dictation. If the key is held again already, the next one begins with what was said since. */
+function next(): void {
+  const spoken = again ? { chunks, frames: capturedFrames, live: dictation.live } : null;
+  reset();
+  if (!spoken) return;
+  arm('key');
+  chunks = spoken.chunks;
+  capturedFrames = spoken.frames;
+  dictation.live = spoken.live;
+}
+
+function dropSamples(): void {
+  chunks = [];
+  capturedFrames = 0;
+  dictation.live = false;
+}
+
+function pressAgain(): void {
+  again = true;
+  capturing = true;
+}
+
+/** Released before the last dictation was done, or it was a shortcut like Ctrl+C. */
+function dropAgain(): void {
+  if (!again) return;
+  again = false;
+  if (!taken) return;
+  capturing = false;
+  dropSamples();
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -395,9 +454,12 @@ function onKeyDown(e: KeyboardEvent): void {
   if (e.code === HOLD_CODE) {
     // nur allein gedrückt (die Taste selbst setzt ctrlKey bzw. altKey)
     const otherModifier = e.shiftKey || e.metaKey || (IS_MAC ? e.ctrlKey : e.altKey);
-    if (!e.repeat && !otherModifier) arm('key');
+    if (e.repeat || otherModifier) return;
+    if (dictation.phase === 'transcribing') pressAgain();
+    else arm('key');
     return;
   }
+  dropAgain();
   if (dictation.phase !== 'arming' && dictation.phase !== 'recording') return;
   if (dictation.via === 'key') {
     // eine weitere Taste: Das war ein normales Kürzel wie Strg+C, keine Spracheingabe
@@ -410,13 +472,16 @@ function onKeyDown(e: KeyboardEvent): void {
 }
 
 function onKeyUp(e: KeyboardEvent): void {
-  if (e.code !== HOLD_CODE || dictation.via !== 'key') return;
+  if (e.code !== HOLD_CODE) return;
+  dropAgain();
+  if (dictation.via !== 'key') return;
   if (dictation.phase === 'arming') cancel();
   else if (dictation.phase === 'recording') void finish();
 }
 
 function onBlur(): void {
   // das Loslassen der Taste käme nicht mehr an
+  dropAgain();
   if (dictation.via === 'key' && (dictation.phase === 'arming' || dictation.phase === 'recording')) cancel();
 }
 

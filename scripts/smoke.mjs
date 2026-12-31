@@ -95,12 +95,12 @@ git('checkout', '-q', 'main');
 write('neu.txt', 'hallo\n');
 rmSync(join(project, 'docs', 'alt.md'));
 
-// Turns on mouse tracking like Claude Code and shows every input it gets; q quits
+// Turns on mouse tracking like Claude Code, prints a link (OSC 8) and shows every input it gets; q quits
 const mouseEcho = join(work, 'mouse-echo.mjs');
 writeFileSync(
   mouseEcho,
   String.raw`process.stdin.setRawMode(true);
-process.stdout.write('\x1b[?1000h\x1b[?1006h\x1b[?2004hmouse-ready\r\n');
+process.stdout.write('\x1b[?1000h\x1b[?1006h\x1b[?2004h\x1b]8;;https://example.invalid/osc8\x1b\\Open-the-page\x1b]8;;\x1b\\\r\nmouse-ready\r\n');
 process.stdin.on('data', (d) => {
   const s = d.toString();
   process.stdout.write('got ' + JSON.stringify(s).replace(/\\u001b/g, 'ESC') + '\r\n');
@@ -348,6 +348,44 @@ try {
   } finally {
     await restoreClipboard(clipboardBeforeRightClick);
   }
+
+  // A link the program marks as such (OSC 8, like Claude Code does) opens in the browser at the first
+  // click, without a question. The test only notes the address instead of opening a browser.
+  await app.evaluate(({ shell }) => {
+    globalThis.prsmTestOpened = [];
+    globalThis.prsmTestOpenExternal = shell.openExternal;
+    shell.openExternal = async (url) => void globalThis.prsmTestOpened.push(url);
+  });
+  const dialogs = [];
+  const onDialog = (d) => {
+    dialogs.push(d.message());
+    void d.dismiss();
+  };
+  page.on('dialog', onDialog);
+  const linkBox = await page.locator(`${visiblePage} .pane.focused .xterm-rows span`, { hasText: 'Open-the-page' }).last().boundingBox();
+  const [linkX, linkY] = [linkBox.x + linkBox.width / 2, linkBox.y + linkBox.height / 2];
+  await page.mouse.move(linkX - 3, linkY);
+  await page.mouse.move(linkX, linkY);
+  const linkTitle = await page
+    .waitForFunction((sel) => document.querySelector(`${sel} .pane.focused .xterm-host`)?.title, visiblePage, { timeout: 3000 })
+    .then((h) => h.jsonValue())
+    .catch(() => '');
+  await page.mouse.click(linkX, linkY);
+  let opened = [];
+  for (let i = 0; i < 20 && !opened.length && !dialogs.length; i++) {
+    await page.waitForTimeout(100);
+    opened = await app.evaluate(() => globalThis.prsmTestOpened);
+  }
+  check(
+    dialogs.length === 0 && opened.join() === 'https://example.invalid/osc8',
+    'A click on a link in the terminal opens the browser, without a question: ' + JSON.stringify({ opened, dialogs }),
+  );
+  check(linkTitle === 'https://example.invalid/osc8', 'Hovering over the link shows where it leads: ' + JSON.stringify(linkTitle));
+  page.off('dialog', onDialog);
+  await app.evaluate(({ shell }) => {
+    shell.openExternal = globalThis.prsmTestOpenExternal;
+  });
+
   await page.keyboard.press('q');
   await waitPrompt(page, `${visiblePage} .pane.focused`);
 

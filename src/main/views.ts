@@ -310,6 +310,10 @@ export class ViewServer {
     const problems: ViewProblem[] = [];
     const win = new BrowserWindow({
       show: false,
+      // Without the frame and its invisible resize border: when Windows scales the display (e.g. 125 %),
+      // their size gets rounded, and the page comes out 2 px too large
+      frame: false,
+      thickFrame: false,
       width: opts.width,
       height: opts.height,
       useContentSize: true,
